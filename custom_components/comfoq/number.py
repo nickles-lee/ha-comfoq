@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import math
+import struct
 from dataclasses import dataclass
 
 from aiocomfoconnect.const import VentilationMode
@@ -189,7 +190,7 @@ class ComfoConnectNumber(ComfoConnectEntity, NumberEntity):
             constraints = await self._ccb.get_property_constraints(self.entity_description.property)
             if constraints.minimum > constraints.maximum or constraints.step <= 0:
                 raise ValueError("Invalid property limits")
-        except (AioComfoConnectError, ValueError) as err:
+        except (AioComfoConnectError, ValueError, struct.error) as err:
             self._attr_available = False
             _LOGGER.warning("Could not update %s: %s", self.entity_id, err)
             return
@@ -282,7 +283,7 @@ class ComfoConnectFlowNumber(ComfoConnectNumber):
             return
         try:
             state = await self._ccb.async_get_flow_state()
-        except (AioComfoConnectError, ValueError) as err:
+        except (AioComfoConnectError, ValueError, struct.error) as err:
             self._attr_available = False
             _LOGGER.warning("Could not update %s: %s", self.entity_id, err)
             return
@@ -304,7 +305,7 @@ class ComfoConnectFlowNumber(ComfoConnectNumber):
         async with self._ccb.command_lock:
             try:
                 state = await self._ccb.async_get_flow_state(refresh=True)
-            except (AioComfoConnectError, ValueError) as err:
+            except (AioComfoConnectError, ValueError, struct.error) as err:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
                     translation_key="set_failed",
@@ -398,7 +399,7 @@ class ComfoConnectAdaptiveAirflowNumber(ComfoConnectEntity, NumberEntity):
         try:
             state = await self._ccb.async_get_flow_state()
             away = await self._ccb.get_away()
-        except (AioComfoConnectError, ValueError) as err:
+        except (AioComfoConnectError, ValueError, struct.error) as err:
             self._attr_available = False
             _LOGGER.warning("Could not update %s: %s", self.entity_id, err)
             return
@@ -439,7 +440,7 @@ class ComfoConnectAdaptiveAirflowNumber(ComfoConnectEntity, NumberEntity):
                 if await self._ccb.get_away():
                     raise HomeAssistantError(translation_domain=DOMAIN, translation_key="adaptive_away_active")
                 state = await self._ccb.async_get_flow_state(refresh=True)
-            except (AioComfoConnectError, ValueError) as err:
+            except (AioComfoConnectError, ValueError, struct.error) as err:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
                     translation_key="set_failed",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- Catch malformed timer replies in the adaptive and quick-timer paths too.
+
 ## 0.1.2
 
 - Validate every airflow preset against its own live limits and neighbours.

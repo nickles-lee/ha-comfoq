@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import struct
 import time
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
@@ -389,7 +390,7 @@ class ComfoConnectSelect(ComfoConnectEntity, SelectEntity):
                         current_option = TIMER_OFF if option == TIMER_OFF else TIMER_ACTIVE
                 else:
                     current_option = option
-        except AioComfoConnectError as err:
+        except (AioComfoConnectError, struct.error) as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}
             ) from err

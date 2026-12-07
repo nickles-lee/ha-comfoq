@@ -189,6 +189,7 @@ Some units report a different model than the installed unit, for example a Q450 
 - **Entity unavailable**: Home Assistant is reconnecting to the bridge. Check the bridge's IP and the network.
 - **Adaptive airflow unavailable**: Away mode is active. Cancel Away first.
 - **Unknown values**: the unit does not report that value, or the property is not supported by its firmware.
+- **Installer airflow numbers unavailable**: the unit's airflow unit is unknown or unsupported. Check the unit's flow unit setting; the integration disables airflow writes rather than guess.
 - **Model shows Q600 instead of Q450**: set the model override in the options.
 
 ## Known limitations
