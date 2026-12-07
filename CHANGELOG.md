@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Fix the manifest, license and brand images for HACS and hassfest.
+
 ## 0.1.0
 
 Initial release of the fork, based on
