@@ -73,6 +73,24 @@ type ComfoConnectConfigEntry = ConfigEntry[ComfoConnectBridge]
 # The unit takes a timer duration in whole seconds, as a signed 32-bit number.
 MAX_TIMER_DURATION = timedelta(seconds=2**31 - 1)
 
+# A config entry is the normal setup. The optional YAML import keeps the door open for a manual import and is
+# also what the upstream integration used before it moved to the UI.
+CONFIG_SCHEMA = vol.Schema(
+    {
+        vol.Optional(DOMAIN): vol.Schema(
+            {
+                vol.Required(CONF_HOST): cv.string,
+                vol.Optional("name"): cv.string,
+                vol.Optional("token"): cv.string,
+                vol.Optional("user_agent"): cv.string,
+                vol.Optional("pin"): cv.positive_int,
+            },
+            extra=vol.ALLOW_EXTRA,
+        )
+    },
+    extra=vol.ALLOW_EXTRA,
+)
+
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up Zehnder ComfoConnect integration from yaml."""

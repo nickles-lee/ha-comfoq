@@ -1,13 +1,15 @@
 {
   "domain": "comfoq",
   "name": "Zehnder ComfoQ",
+  "categories": ["climate.fans_ventilation"],
+  "codeowners": ["@nickles-lee"],
   "config_flow": true,
   "dependencies": ["network"],
   "documentation": "https://github.com/nickles-lee/ha-comfoq",
   "integration_type": "hub",
-  "requirements": ["aiocomfoconnect==0.4.7"],
-  "codeowners": ["@nickles-lee"],
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/nickles-lee/ha-comfoq/issues",
   "loggers": ["aiocomfoconnect"],
+  "requirements": ["aiocomfoconnect==0.4.7"],
   "version": "0.1.0"
 }
