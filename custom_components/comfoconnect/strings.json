@@ -1,0 +1,410 @@
+{
+  "config": {
+    "error": {
+      "invalid_pin": "Invalid PIN",
+      "invalid_host": "Could not find a ComfoConnect bridge at this address",
+      "cannot_connect": "Could not connect to the bridge. Check that it is on and reachable, and that the official app isn't using it.",
+      "unknown": "[%key:common::config_flow::error::unknown%]"
+    },
+    "step": {
+      "user": {
+        "data": {
+          "uuid": "Bridge"
+        },
+        "data_description": {
+          "uuid": "The bridges found on your network. Choose to enter an address if yours isn't listed."
+        },
+        "title": "Add a ComfoConnect LAN C bridge",
+        "description": "Select the ComfoConnect LAN C bridge from the list below."
+      },
+      "manual": {
+        "data": {
+          "host": "[%key:common::config_flow::data::host%]"
+        },
+        "data_description": {
+          "host": "The hostname or IP address of the bridge."
+        },
+        "title": "Add a ComfoConnect LAN C bridge manually",
+        "description": "Enter a ComfoConnect LAN C bridge hostname or IP address below."
+      },
+      "enter_pin": {
+        "title": "Enter PIN",
+        "description": "The selected ComfoConnect LAN C bridge isn't using the default PIN. Please enter the correct PIN.",
+        "data": {
+          "pin": "PIN"
+        },
+        "data_description": {
+          "pin": "The PIN of the bridge, as set in the ComfoControl app. It's 0000 by default."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Register again",
+        "description": "Home Assistant is no longer registered on the bridge at {host}. Register again to reconnect; if the bridge doesn't use the default PIN, you'll be asked for it."
+      }
+    },
+    "create_entry": {
+      "default": "Some sensors are not enabled by default. You can enable them in the entity registry after the integration configuration."
+    },
+    "abort": {
+      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
+      "cannot_connect": "Could not connect to the bridge. Check that it is on and reachable, and that the official app isn't using it.",
+      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+      "unknown": "[%key:common::config_flow::error::unknown%]"
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "heating_season_active": {
+        "name": "Heating Season Active"
+      },
+      "cooling_season_active": {
+        "name": "Cooling Season Active"
+      },
+      "comfofond_ghe_present": {
+        "name": "ComfoFond GHE present"
+      },
+      "postheater_present": {
+        "name": "Postheater present"
+      },
+      "comfocool_state": {
+        "name": "ComfoCool state"
+      },
+      "active_alarms": {
+        "name": "Active alarms"
+      }
+    },
+    "button": {
+      "reset_errors": {
+        "name": "Reset errors"
+      },
+      "cancel_boost": {
+        "name": "Cancel boost"
+      },
+      "cancel_away": {
+        "name": "Cancel away"
+      }
+    },
+    "fan": {
+      "ventilation": {
+        "state_attributes": {
+          "preset_mode": {
+            "state": {
+              "auto": "Auto",
+              "manual": "Manual"
+            }
+          }
+        }
+      }
+    },
+    "number": {
+      "rmot_heating": {
+        "name": "Heating RMOT threshold"
+      },
+      "rmot_cooling": {
+        "name": "Cooling RMOT threshold"
+      },
+      "profile_temperature_warm": {
+        "name": "Warm profile temperature"
+      },
+      "profile_temperature_normal": {
+        "name": "Normal profile temperature"
+      },
+      "profile_temperature_cool": {
+        "name": "Cool profile temperature"
+      }
+    },
+    "select": {
+      "select_mode": {
+        "name": "Ventilation Mode",
+        "state": {
+          "auto": "Auto",
+          "manual": "Manual"
+        }
+      },
+      "bypass_mode": {
+        "name": "Bypass Mode",
+        "state": {
+          "auto": "Auto",
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "balance_mode": {
+        "name": "Balance Mode",
+        "state": {
+          "balance": "Balance",
+          "supply_only": "Supply only",
+          "exhaust_only": "Exhaust only"
+        }
+      },
+      "temperature_profile": {
+        "name": "Temperature Profile",
+        "state": {
+          "warm": "Warm",
+          "normal": "Normal",
+          "cool": "Cool"
+        }
+      },
+      "temperature_profile_mode": {
+        "name": "Temperature Profile Mode",
+        "state": {
+          "adaptive": "Adaptive",
+          "fixed": "Fixed"
+        }
+      },
+      "comfocool": {
+        "name": "ComfoCool Mode",
+        "state": {
+          "auto": "Auto",
+          "off": "Off"
+        }
+      },
+      "boost_timeout": {
+        "name": "Boost Mode",
+        "state": {
+          "off": "Off",
+          "active": "Active",
+          "10": "10 minutes",
+          "20": "20 minutes",
+          "30": "30 minutes",
+          "40": "40 minutes",
+          "50": "50 minutes",
+          "60": "60 minutes"
+        }
+      },
+      "away_timeout": {
+        "name": "Away Mode",
+        "state": {
+          "off": "Off",
+          "active": "Active",
+          "10": "10 minutes",
+          "20": "20 minutes",
+          "30": "30 minutes",
+          "40": "40 minutes",
+          "50": "50 minutes",
+          "60": "60 minutes",
+          "120": "2 hours",
+          "480": "8 hours",
+          "1440": "24 hours",
+          "10080": "7 days",
+          "20160": "14 days"
+        }
+      },
+      "bypass_timeout": {
+        "name": "Bypass timer",
+        "state": {
+          "off": "Off",
+          "active": "Active",
+          "10": "10 minutes",
+          "20": "20 minutes",
+          "30": "30 minutes",
+          "40": "40 minutes",
+          "50": "50 minutes",
+          "60": "60 minutes"
+        }
+      },
+      "sensor_ventmode_temperature_passive": {
+        "name": "Temperature sensor ventilation",
+        "state": {
+          "auto": "Auto",
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "sensor_ventmode_humidity_comfort": {
+        "name": "Humidity comfort ventilation",
+        "state": {
+          "auto": "Auto",
+          "on": "On",
+          "off": "Off"
+        }
+      },
+      "sensor_ventmode_humidity_protection": {
+        "name": "Humidity protection ventilation",
+        "state": {
+          "auto": "Auto",
+          "on": "On",
+          "off": "Off"
+        }
+      }
+    },
+    "sensor": {
+      "outside_humidity_after_preheater": {
+        "name": "Outside humidity after preheater"
+      },
+      "inside_temperature": {
+        "name": "Inside temperature"
+      },
+      "inside_humidity": {
+        "name": "Inside humidity"
+      },
+      "current_rmot": {
+        "name": "Current RMOT"
+      },
+      "target_temperature": {
+        "name": "Target temperature"
+      },
+      "outside_temperature": {
+        "name": "Outside temperature"
+      },
+      "outside_humidity": {
+        "name": "Outside humidity"
+      },
+      "supply_temperature": {
+        "name": "Supply temperature"
+      },
+      "supply_humidity": {
+        "name": "Supply humidity"
+      },
+      "supply_fan_speed": {
+        "name": "Supply fan speed"
+      },
+      "supply_fan_duty": {
+        "name": "Supply fan duty"
+      },
+      "exhaust_fan_speed": {
+        "name": "Exhaust fan speed"
+      },
+      "exhaust_fan_duty": {
+        "name": "Exhaust fan duty"
+      },
+      "exhaust_temperature": {
+        "name": "Exhaust temperature"
+      },
+      "exhaust_humidity": {
+        "name": "Exhaust humidity"
+      },
+      "supply_airflow": {
+        "name": "Supply airflow"
+      },
+      "exhaust_airflow": {
+        "name": "Exhaust airflow"
+      },
+      "bypass_state": {
+        "name": "Bypass state"
+      },
+      "days_to_replace_filter": {
+        "name": "Days to replace filter"
+      },
+      "ventilation_current_power_usage": {
+        "name": "Ventilation current power usage"
+      },
+      "ventilation_total_energy_usage": {
+        "name": "Ventilation total energy usage"
+      },
+      "preheater_current_power_usage": {
+        "name": "Preheater current power usage"
+      },
+      "preheater_total_energy_usage": {
+        "name": "Preheater total energy usage"
+      },
+      "analog_input_1": {
+        "name": "Analog Input 1"
+      },
+      "analog_input_2": {
+        "name": "Analog Input 2"
+      },
+      "analog_input_3": {
+        "name": "Analog Input 3"
+      },
+      "analog_input_4": {
+        "name": "Analog Input 4"
+      },
+      "airflow_constraint": {
+        "name": "Airflow Constraint"
+      },
+      "comfofond_ghe_state": {
+        "name": "ComfoFond GHE state"
+      },
+      "comfofond_ground_temperature": {
+        "name": "ComfoFond ground temperature"
+      },
+      "comfofond_outdoor_air_temperature": {
+        "name": "ComfoFond outdoor air temperature"
+      },
+      "comfocool_condensor_temperature": {
+        "name": "ComfoCool condensor temperature"
+      },
+      "ventilation_year_energy_usage": {
+        "name": "Ventilation year energy usage"
+      },
+      "preheater_year_energy_usage": {
+        "name": "Preheater year energy usage"
+      },
+      "avoided_heating_power": {
+        "name": "Avoided heating power"
+      },
+      "avoided_heating_year_energy": {
+        "name": "Avoided heating year energy"
+      },
+      "avoided_heating_total_energy": {
+        "name": "Avoided heating total energy"
+      },
+      "avoided_cooling_power": {
+        "name": "Avoided cooling power"
+      },
+      "avoided_cooling_year_energy": {
+        "name": "Avoided cooling year energy"
+      },
+      "avoided_cooling_total_energy": {
+        "name": "Avoided cooling total energy"
+      },
+      "postheater_state": {
+        "name": "Postheater state"
+      },
+      "temperature_before_postheater": {
+        "name": "Temperature before postheater"
+      },
+      "sensor_based_ventilation_state": {
+        "name": "Sensor based ventilation state",
+        "state": {
+          "disabled": "Disabled",
+          "active": "Active",
+          "overruling": "Overruling"
+        }
+      }
+    }
+  },
+  "selector": {
+    "bridge": {
+      "options": {
+        "manual": "Enter the address of a bridge"
+      }
+    }
+  },
+  "services": {
+    "start_boost": {
+      "name": "Start boost",
+      "description": "Starts boost mode for a duration of your choice. Use the Cancel boost button or the Off option of the Boost Mode select to stop it early.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "How long boost mode stays on."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "access_denied": {
+      "message": "The bridge refused access. Register Home Assistant with the bridge again."
+    },
+    "device_info_failed": {
+      "message": "The bridge did not return its device information."
+    },
+    "set_failed": {
+      "message": "Failed to set {entity}: {error}"
+    },
+    "press_failed": {
+      "message": "Failed to press {entity}: {error}"
+    },
+    "set_speed_failed": {
+      "message": "Failed to set the fan speed: {error}"
+    },
+    "set_preset_mode_failed": {
+      "message": "Failed to set the preset mode: {error}"
+    },
+    "start_boost_failed": {
+      "message": "Failed to start boost: {error}"
+    }
+  }
+}

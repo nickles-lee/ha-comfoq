@@ -1,0 +1,83 @@
+rules:
+  # ──── Bronze ────
+  action-setup: done
+  appropriate-polling: todo
+  brands: done
+  common-modules: done
+  config-flow: todo
+  config-flow-test-coverage: done
+  dependency-transparency: done
+  docs-actions: todo
+  docs-conditions:
+    status: exempt
+    comment: |
+      Integration does not provide custom conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: todo
+  docs-triggers:
+    status: exempt
+    comment: |
+      Integration does not provide custom triggers.
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+
+  # ──── Silver ────
+  action-exceptions: done
+  config-entry-unloading: done
+  docs-configuration-parameters:
+    status: exempt
+    comment: |
+      Integration does not have an options flow.
+  docs-installation-parameters: todo
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow: done
+  test-coverage: done
+
+  # ──── Gold ────
+  devices: done
+  diagnostics: done
+  discovery: todo
+  discovery-update-info: todo
+  docs-data-update: todo
+  docs-examples: todo
+  docs-known-limitations: todo
+  docs-supported-devices: todo
+  docs-supported-functions: todo
+  docs-troubleshooting: todo
+  docs-use-cases: todo
+  dynamic-devices:
+    status: todo
+    comment: |
+      Every node gets a device, also one the bridge announces after setup.
+      The CO2 entity of a CO2 sensor added later only appears after a reload.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: todo
+  repair-issues: todo
+  stale-devices:
+    status: done
+    comment: |
+      The device of any node can be removed from the UI once the node is gone from the bus.
+
+  # ──── Platinum ────
+  async-dependency: done
+  inject-websession:
+    status: exempt
+    comment: |
+      The aiocomfoconnect library uses a custom protobuf-over-TCP
+      protocol to communicate with the ComfoConnect LAN C bridge.
+      There is no HTTP/aiohttp websession to inject.
+  strict-typing: todo
