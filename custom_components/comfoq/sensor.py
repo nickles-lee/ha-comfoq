@@ -937,6 +937,8 @@ class ComfoConnectFlowRestrictionSensor(ComfoConnectSensor):
     def _handle_update(self, value):
         """Show the first reason as the state, and all reasons as an attribute."""
         reasons = value or []
+        if isinstance(reasons, str):
+            reasons = [reasons]
         self._attr_native_value = ", ".join(reasons) if reasons else "none"
         self._attr_extra_state_attributes = {"reasons": reasons}
         self.async_write_ha_state()
@@ -996,6 +998,8 @@ class ComfoConnectActivePresetEndSensor(ComfoConnectEntity, SensorEntity):
             timer = await self._ccb.get_timer(SCHEDULE_PRESET, preset)
         except AioComfoConnectError as err:
             _LOGGER.debug("Could not read the end of active preset %s: %s", preset, err)
+            self._attr_native_value = None
+            self.async_write_ha_state()
             return
         if self._active_preset != preset:
             return

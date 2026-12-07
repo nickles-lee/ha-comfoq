@@ -219,7 +219,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComfoConnectConfigEntry)
         try:
             airflow_unit = await bridge.get_property(PROPERTY_AIRFLOW_UNIT)
             bridge.airflow_unit = UnitOfVolumeFlowRate.LITERS_PER_SECOND if airflow_unit == 2 else UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR
-        except AioComfoConnectError as err:
+        except (AioComfoConnectError, ValueError) as err:
             _LOGGER.debug("Could not read the airflow unit, using m³/h: %s", err)
     except AioComfoConnectError as err:
         await bridge.disconnect()

@@ -256,7 +256,7 @@ class ComfoConnectFlowNumber(ComfoConnectNumber):
         self._attr_native_max_value = high
         self._attr_native_step = state.step
         self._attr_native_unit_of_measurement = str(self._ccb.airflow_unit)
-        self._attr_available = True
+        self._attr_available = self._ccb.is_available
 
     async def async_set_native_value(self, value: float) -> None:
         """Write the preset, within the limits that keep the presets in order."""
@@ -349,7 +349,7 @@ class ComfoConnectAdaptiveAirflowNumber(ComfoConnectEntity, NumberEntity):
             "original_value": self._entry.options.get(CONF_ADAPTIVE_ORIGINAL),
             "keep_manual_mode": self._entry.options.get(CONF_ADAPTIVE_KEEP_MANUAL, True),
         }
-        self._attr_available = not away
+        self._attr_available = self._ccb.is_available and not away
 
     async def async_set_native_value(self, value: float) -> None:
         """Write the slot, then activate it, optionally in manual mode so it is not a temporary override."""

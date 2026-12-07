@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import (
+    MAX_TIMER_DURATION,
     SIGNAL_COMFOCONNECT_UPDATE_RECEIVED,
     ComfoConnectBridge,
     ComfoConnectConfigEntry,
@@ -91,6 +92,8 @@ class ComfoConnectAwayUntil(ComfoConnectEntity, DateTimeEntity):
         remaining = int((value - dt_util.utcnow()).total_seconds())
         if remaining <= 0:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="away_until_in_past")
+        if remaining > int(MAX_TIMER_DURATION.total_seconds()):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="away_until_too_far")
 
         try:
             await self._ccb.set_away(True, remaining)

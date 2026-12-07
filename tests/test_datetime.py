@@ -98,3 +98,14 @@ async def test_set_away_action_cancel(hass: HomeAssistant, mock_comfoq: dict, in
     )
 
     mock_comfoq["set_away"].assert_awaited_once_with(ANY, False)
+
+
+async def test_set_value_too_far_is_refused(hass: HomeAssistant, mock_comfoq: dict, init_integration: MockConfigEntry) -> None:
+    """Test that an end time beyond the unit's signed timer range is refused."""
+    entity = hass.data["entity_components"]["datetime"].get_entity(ENTITY_ID)
+
+    with pytest.raises(HomeAssistantError) as failure:
+        await entity.async_set_value(dt_util.utcnow() + timedelta(days=365 * 100))
+
+    assert failure.value.translation_key == "away_until_too_far"
+    mock_comfoq["set_away"].assert_not_awaited()

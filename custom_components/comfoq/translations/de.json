@@ -582,6 +582,9 @@
     },
     "adaptive_away_active": {
       "message": "Away mode is active. Cancel it before setting an adaptive airflow."
+    },
+    "away_until_too_far": {
+      "message": "Away mode cannot end more than 68 years in the future."
     }
   },
   "options": {
@@ -605,7 +608,8 @@
     },
     "error": {
       "cannot_connect": "Could not reach the unit to read or restore the airflow preset.",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "[%key:common::config_flow::error::unknown%]",
+      "invalid_adaptive_slot": "Choose Low or Medium. High is reserved for the unit's own protections."
     }
   }
 }

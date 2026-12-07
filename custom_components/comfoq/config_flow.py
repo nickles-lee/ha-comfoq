@@ -246,32 +246,36 @@ class ComfoConnectOptionsFlow(OptionsFlowWithReload):
             current_slot = options.get(CONF_ADAPTIVE_SLOT, DEFAULT_ADAPTIVE_SLOT)
             original = options.get(CONF_ADAPTIVE_ORIGINAL)
 
-            try:
-                if enabled and not current_enabled:
-                    # Remember the commissioned value so it can be restored when the mode is turned off.
-                    constraints = await bridge.get_property_constraints(FLOW_PROPERTIES[slot])
-                    original = int(constraints.value)
-                elif enabled and current_enabled and slot != current_slot:
-                    # Restore the old slot, and remember the value of the new one before writing it.
-                    if original is not None:
-                        await bridge.set_property(FLOW_PROPERTIES[current_slot], int(original))
-                    constraints = await bridge.get_property_constraints(FLOW_PROPERTIES[slot])
-                    original = int(constraints.value)
-                elif not enabled and current_enabled:
-                    if original is not None:
-                        await bridge.set_property(FLOW_PROPERTIES[current_slot], int(original))
-                    original = None
-                elif enabled and current_enabled:
-                    # Keep the stored original value when only the slot details or the model change.
-                    pass
-                else:
-                    original = None
-            except AioComfoConnectError as err:
-                errors["base"] = "cannot_connect"
-                _LOGGER.warning("Could not change the adaptive airflow setting: %s", err)
-            except Exception:
-                _LOGGER.exception("Unexpected error while changing the adaptive airflow setting")
-                errors["base"] = "unknown"
+            if slot not in ADAPTIVE_SLOTS:
+                errors["base"] = "invalid_adaptive_slot"
+
+            if not errors:
+                try:
+                    if enabled and not current_enabled:
+                        # Remember the commissioned value so it can be restored when the mode is turned off.
+                        constraints = await bridge.get_property_constraints(FLOW_PROPERTIES[slot])
+                        original = int(constraints.value)
+                    elif enabled and current_enabled and slot != current_slot:
+                        # Restore the old slot, and remember the value of the new one before writing it.
+                        if original is not None:
+                            await bridge.set_property(FLOW_PROPERTIES[current_slot], int(original))
+                        constraints = await bridge.get_property_constraints(FLOW_PROPERTIES[slot])
+                        original = int(constraints.value)
+                    elif not enabled and current_enabled:
+                        if original is not None:
+                            await bridge.set_property(FLOW_PROPERTIES[current_slot], int(original))
+                        original = None
+                    elif enabled and current_enabled:
+                        # Keep the stored original value when only the slot details or the model change.
+                        pass
+                    else:
+                        original = None
+                except AioComfoConnectError as err:
+                    errors["base"] = "cannot_connect"
+                    _LOGGER.warning("Could not change the adaptive airflow setting: %s", err)
+                except Exception:
+                    _LOGGER.exception("Unexpected error while changing the adaptive airflow setting")
+                    errors["base"] = "unknown"
 
             if not errors:
                 new_options = {
