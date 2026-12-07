@@ -18,7 +18,7 @@ from aiocomfoconnect.exceptions import (
     ComfoConnectRmiError,
     VentilationUnitNotFoundException,
 )
-from custom_components.comfoconnect.const import CONF_LOCAL_UUID, CONF_UUID, DOMAIN
+from custom_components.comfoq.const import CONF_LOCAL_UUID, CONF_UUID, DOMAIN
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import CONF_HOST, EVENT_HOMEASSISTANT_STOP, STATE_UNAVAILABLE
@@ -37,8 +37,8 @@ NEW_HOST = "192.0.2.20"
 def mock_rediscover() -> Generator[MagicMock]:
     """Find the bridge again at another address, when looking on the networks of Home Assistant."""
     with (
-        patch("custom_components.comfoconnect.network.async_get_ipv4_broadcast_addresses", return_value={IPv4Address("192.0.2.255")}),
-        patch("custom_components.comfoconnect.discover_bridges", return_value=[Bridge(NEW_HOST, BRIDGE_UUID)]) as discover_bridges,
+        patch("custom_components.comfoq.network.async_get_ipv4_broadcast_addresses", return_value={IPv4Address("192.0.2.255")}),
+        patch("custom_components.comfoq.discover_bridges", return_value=[Bridge(NEW_HOST, BRIDGE_UUID)]) as discover_bridges,
     ):
         yield discover_bridges
 
@@ -50,25 +50,25 @@ async def setup_entry(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     await hass.async_block_till_done()
 
 
-async def test_setup_and_unload(hass: HomeAssistant, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
+async def test_setup_and_unload(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
     """Test that the entry is loaded with a session, and that unloading closes the session."""
     assert init_integration.state is ConfigEntryState.LOADED
-    mock_comfoconnect["connect"].assert_awaited_once()
-    assert mock_comfoconnect["connect"].await_args.args[1] == LOCAL_UUID
+    mock_comfoq["connect"].assert_awaited_once()
+    assert mock_comfoq["connect"].await_args.args[1] == LOCAL_UUID
 
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     await hass.async_block_till_done()
 
     assert init_integration.state is ConfigEntryState.NOT_LOADED
-    mock_comfoconnect["disconnect"].assert_awaited_once()
+    mock_comfoq["disconnect"].assert_awaited_once()
 
 
-async def test_stop_closes_the_session(hass: HomeAssistant, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
+async def test_stop_closes_the_session(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
     """Test that stopping Home Assistant closes the session."""
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STOP)
     await hass.async_block_till_done()
 
-    mock_comfoconnect["disconnect"].assert_awaited_once()
+    mock_comfoq["disconnect"].assert_awaited_once()
 
 
 @pytest.mark.parametrize(
@@ -83,11 +83,11 @@ async def test_setup_retry(
     hass: HomeAssistant,
     enable_custom_integrations: None,
     mock_config_entry: MockConfigEntry,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     error: Exception,
 ) -> None:
     """Test that a bridge without a unit yet, a dropped connection or a session the app has, is tried again later."""
-    mock_comfoconnect["connect"].side_effect = error
+    mock_comfoq["connect"].side_effect = error
 
     await setup_entry(hass, mock_config_entry)
 
@@ -98,10 +98,10 @@ async def test_setup_not_allowed(
     hass: HomeAssistant,
     enable_custom_integrations: None,
     mock_config_entry: MockConfigEntry,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
 ) -> None:
     """Test that a bridge that doesn't know us anymore asks to register again."""
-    mock_comfoconnect["connect"].side_effect = ComfoConnectNotAllowed("Not registered")
+    mock_comfoq["connect"].side_effect = ComfoConnectNotAllowed("Not registered")
 
     await setup_entry(hass, mock_config_entry)
 
@@ -116,47 +116,47 @@ async def test_setup_unit_info_failed(
     hass: HomeAssistant,
     enable_custom_integrations: None,
     mock_config_entry: MockConfigEntry,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     error: Exception,
 ) -> None:
     """Test that a unit that doesn't tell about itself is tried again later, without leaving its session open."""
-    mock_comfoconnect["get_node_info"].side_effect = error
+    mock_comfoq["get_node_info"].side_effect = error
 
     await setup_entry(hass, mock_config_entry)
 
     assert mock_config_entry.state is ConfigEntryState.SETUP_RETRY
-    mock_comfoconnect["disconnect"].assert_awaited_once()
+    mock_comfoq["disconnect"].assert_awaited_once()
 
 
 async def test_setup_cancelled(
-    hass: HomeAssistant, enable_custom_integrations: None, mock_config_entry: MockConfigEntry, mock_comfoconnect: dict[str, MagicMock]
+    hass: HomeAssistant, enable_custom_integrations: None, mock_config_entry: MockConfigEntry, mock_comfoq: dict[str, MagicMock]
 ) -> None:
     """Test that a setup that's stopped while it reads the unit doesn't leave its session open."""
-    mock_comfoconnect["get_node_info"].side_effect = asyncio.CancelledError
+    mock_comfoq["get_node_info"].side_effect = asyncio.CancelledError
 
     await setup_entry(hass, mock_config_entry)
 
     assert mock_config_entry.state is not ConfigEntryState.LOADED
-    mock_comfoconnect["disconnect"].assert_awaited_once()
+    mock_comfoq["disconnect"].assert_awaited_once()
 
 
 async def test_setup_cancelled_while_adding_the_devices(
-    hass: HomeAssistant, enable_custom_integrations: None, mock_config_entry: MockConfigEntry, mock_comfoconnect: dict[str, MagicMock]
+    hass: HomeAssistant, enable_custom_integrations: None, mock_config_entry: MockConfigEntry, mock_comfoq: dict[str, MagicMock]
 ) -> None:
     """Test that a setup that's stopped while it reads the other nodes doesn't leave its session open."""
-    unit_info = mock_comfoconnect["get_node_info"].side_effect
+    unit_info = mock_comfoq["get_node_info"].side_effect
 
     async def get_node_info(bridge: ComfoConnect, node_id: int | None = None):
         if node_id == LAN_C.node_id:
             raise asyncio.CancelledError
         return await unit_info(bridge, node_id)
 
-    mock_comfoconnect["get_node_info"].side_effect = get_node_info
+    mock_comfoq["get_node_info"].side_effect = get_node_info
 
     await setup_entry(hass, mock_config_entry)
 
     assert mock_config_entry.state is not ConfigEntryState.LOADED
-    mock_comfoconnect["disconnect"].assert_awaited_once()
+    mock_comfoq["disconnect"].assert_awaited_once()
 
 
 @pytest.mark.parametrize("error", [AioComfoConnectTimeout("Timed out"), AioComfoConnectNotReachable("Unreachable")])
@@ -164,19 +164,19 @@ async def test_setup_finds_the_bridge_again(
     hass: HomeAssistant,
     enable_custom_integrations: None,
     mock_config_entry: MockConfigEntry,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     mock_rediscover: MagicMock,
     error: Exception,
 ) -> None:
     """Test that a bridge that can't be reached is looked for on the network, and that its new address is kept."""
-    connect_found_bridge = mock_comfoconnect["connect"].side_effect
+    connect_found_bridge = mock_comfoq["connect"].side_effect
 
     async def connect(bridge: ComfoConnect, uuid: str) -> None:
         if bridge.host == HOST:
             raise error
         await connect_found_bridge(bridge, uuid)
 
-    mock_comfoconnect["connect"].side_effect = connect
+    mock_comfoq["connect"].side_effect = connect
 
     await setup_entry(hass, mock_config_entry)
 
@@ -189,11 +189,11 @@ async def test_setup_bridge_not_found_again(
     hass: HomeAssistant,
     enable_custom_integrations: None,
     mock_config_entry: MockConfigEntry,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     mock_rediscover: MagicMock,
 ) -> None:
     """Test that a bridge that isn't on the network either is tried again later."""
-    mock_comfoconnect["connect"].side_effect = AioComfoConnectTimeout("Timed out")
+    mock_comfoq["connect"].side_effect = AioComfoConnectTimeout("Timed out")
     mock_rediscover.return_value = [Bridge(NEW_HOST, "22" * 16)]
 
     await setup_entry(hass, mock_config_entry)
@@ -210,13 +210,13 @@ async def test_setup_found_bridge_failed(
     hass: HomeAssistant,
     enable_custom_integrations: None,
     mock_config_entry: MockConfigEntry,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     mock_rediscover: MagicMock,
     error: Exception,
     state: ConfigEntryState,
 ) -> None:
     """Test that a bridge that fails at its new address too is tried again later, or asks to register again."""
-    mock_comfoconnect["connect"].side_effect = [AioComfoConnectTimeout("Timed out"), error]
+    mock_comfoq["connect"].side_effect = [AioComfoConnectTimeout("Timed out"), error]
 
     await setup_entry(hass, mock_config_entry)
 
@@ -225,11 +225,11 @@ async def test_setup_found_bridge_failed(
 
 
 async def test_entities_follow_the_session(
-    hass: HomeAssistant, entity_registry: er.EntityRegistry, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry
 ) -> None:
     """Test that every entity is unavailable while the library reconnects, and available again once it has a session."""
     entity_ids = [entry.entity_id for entry in er.async_entries_for_config_entry(entity_registry, init_integration.entry_id) if not entry.disabled_by]
-    assert len({entity_id.split(".")[0] for entity_id in entity_ids}) == 5
+    assert len({entity_id.split(".")[0] for entity_id in entity_ids}) == 7
 
     set_connection_state(init_integration, ConnectionState.DISCONNECTED)
     await hass.async_block_till_done()
@@ -243,19 +243,19 @@ async def test_entities_follow_the_session(
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_polled_entities_wait_for_the_session(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry
 ) -> None:
     """Test that the polled entities send no requests while the library reconnects."""
     set_connection_state(init_integration, ConnectionState.DISCONNECTED)
-    mock_comfoconnect["get_balance_mode"].reset_mock()
-    mock_comfoconnect["get_property_constraints"].reset_mock()
+    mock_comfoq["get_balance_mode"].reset_mock()
+    mock_comfoq["get_property_constraints"].reset_mock()
 
     freezer.tick(timedelta(minutes=5))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
 
-    mock_comfoconnect["get_balance_mode"].assert_not_awaited()
-    mock_comfoconnect["get_property_constraints"].assert_not_awaited()
+    mock_comfoq["get_balance_mode"].assert_not_awaited()
+    mock_comfoq["get_property_constraints"].assert_not_awaited()
 
 
 async def test_session_not_allowed(hass: HomeAssistant, init_integration: MockConfigEntry) -> None:
@@ -271,7 +271,7 @@ async def test_session_not_allowed(hass: HomeAssistant, init_integration: MockCo
 
 @pytest.mark.usefixtures("mock_discover_bridges", "mock_setup_entry")
 async def test_import_from_yaml(hass: HomeAssistant, enable_custom_integrations: None) -> None:
-    """Test that a comfoconnect entry in configuration.yaml is imported, with its token as our UUID."""
+    """Test that a comfoq entry in configuration.yaml is imported, with its token as our UUID."""
     assert await async_setup_component(hass, DOMAIN, {DOMAIN: {CONF_HOST: HOST, "token": LOCAL_UUID}})
     await hass.async_block_till_done()
 

@@ -2,6 +2,7 @@
 # name: test_config_entry_diagnostics[nodes0]
   dict({
     'bridge': dict({
+      'airflow_unit': 'm³/h',
       'available': True,
       'connection_state': 'connected',
     }),
@@ -53,6 +54,8 @@
         'zone': 1,
       }),
     ]),
+    'options': dict({
+    }),
     'sensors': dict({
       '117': dict({
         'name': 'Exhaust Fan Duty',

@@ -6,9 +6,12 @@ import logging
 from dataclasses import dataclass
 
 from aiocomfoconnect.sensors import (
+    SENSOR_AIRFLOW_CONSTRAINTS,
     SENSOR_COMFOCOOL_STATE,
     SENSOR_COMFOFOND_GHE_PRESENT,
+    SENSOR_FROSTPROTECTION_UNBALANCE,
     SENSOR_POSTHEATER_PRESENT,
+    SENSOR_PRESET_TIMERS,
     SENSOR_SEASON_COOLING_ACTIVE,
     SENSOR_SEASON_HEATING_ACTIVE,
     SENSORS,
@@ -32,6 +35,7 @@ from . import (
     ComfoConnectBridge,
     ComfoConnectConfigEntry,
 )
+from .const import AWAY_TIMER_BIT
 from .entity import ComfoConnectEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -88,6 +92,18 @@ SENSOR_TYPES = (
         entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
+    ComfoconnectBinarySensorEntityDescription(
+        key=SENSOR_AIRFLOW_CONSTRAINTS,
+        translation_key="flow_restriction_active",
+        ccb_sensor=SENSORS.get(SENSOR_AIRFLOW_CONSTRAINTS),
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectBinarySensorEntityDescription(
+        key=SENSOR_FROSTPROTECTION_UNBALANCE,
+        translation_key="frost_protection_active",
+        ccb_sensor=SENSORS.get(SENSOR_FROSTPROTECTION_UNBALANCE),
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
 )
 
 
@@ -101,6 +117,7 @@ async def async_setup_entry(
 
     sensors = [ComfoConnectBinarySensor(ccb=ccb, config_entry=config_entry, description=description) for description in SENSOR_TYPES]
     sensors.append(ComfoConnectAlarmBinarySensor(ccb=ccb))
+    sensors.append(ComfoConnectAwayActiveSensor(ccb=ccb))
 
     async_add_entities(sensors)
 
@@ -197,3 +214,34 @@ class ComfoConnectAlarmBinarySensor(ComfoConnectEntity, BinarySensorEntity):
         # Unknown until a node has reported its alarms.
         self._attr_is_on = bool(alarms) if self._ccb.active_alarms else None
         self._attr_extra_state_attributes = {"alarm_count": len(alarms), "alarms": alarms}
+
+
+class ComfoConnectAwayActiveSensor(ComfoConnectEntity, BinarySensorEntity):
+    """Whether away mode is active, from the running preset timers."""
+
+    _attr_translation_key = "away_active"
+    _attr_should_poll = False
+
+    def __init__(self, ccb: ComfoConnectBridge) -> None:
+        """Initialize the away-active sensor."""
+        super().__init__(ccb)
+        self._attr_unique_id = f"{ccb.uuid}-away_active"
+        self._attr_is_on = None
+
+    async def async_added_to_hass(self) -> None:
+        """Register for the running preset timers."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_COMFOCONNECT_UPDATE_RECEIVED.format(self._ccb.uuid, SENSOR_PRESET_TIMERS),
+                self._handle_update,
+            )
+        )
+        await self._ccb.register_sensor(SENSORS[SENSOR_PRESET_TIMERS])
+
+    @callback
+    def _handle_update(self, value):
+        """Set the state from the away timer bit."""
+        self._attr_is_on = bool(value & AWAY_TIMER_BIT)
+        self.async_write_ha_state()

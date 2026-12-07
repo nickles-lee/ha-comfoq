@@ -10,10 +10,14 @@ from unittest.mock import AsyncMock, MagicMock, PropertyMock, create_autospec, p
 import pytest
 from aiocomfoconnect import Bridge, ComfoConnect
 from aiocomfoconnect.bridge import Node
-from aiocomfoconnect.comfoconnect import NodeInfo
+from aiocomfoconnect.comfoconnect import NodeInfo, TimerEntry
 from aiocomfoconnect.const import ConnectionState
 from aiocomfoconnect.exceptions import ComfoConnectRmiError
 from aiocomfoconnect.properties import (
+    PROPERTY_FLOW_AWAY,
+    PROPERTY_FLOW_HIGH,
+    PROPERTY_FLOW_LOW,
+    PROPERTY_FLOW_MEDIUM,
     PROPERTY_PROFILE_TEMPERATURE_COOL,
     PROPERTY_PROFILE_TEMPERATURE_NORMAL,
     PROPERTY_PROFILE_TEMPERATURE_WARM,
@@ -36,8 +40,9 @@ from syrupy.assertion import SnapshotAssertion
 # Make custom_components importable, since it isn't installed as a package.
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from custom_components.comfoconnect import PLATFORMS
-from custom_components.comfoconnect.const import CONF_LOCAL_UUID, CONF_UUID, DOMAIN
+from custom_components.comfoq import PLATFORMS
+from custom_components.comfoq.const import CONF_LOCAL_UUID, CONF_UUID, DOMAIN
+from custom_components.comfoq.properties import PROPERTY_AIRFLOW_UNIT, PROPERTY_UNBALANCE
 from tests.nodes import LAN_C, UNIT
 
 HOST = "192.0.2.10"
@@ -50,10 +55,16 @@ NODE_INFO = {
     LAN_C.node_id: NodeInfo("ComfoConnect LAN C", None, None, "DEMO0001", "R1.5.1", 1, 0),
 }
 SENSOR_VALUES = {
+    16: 1,  # Device state: normal
+    18: 1,  # Filter state: normal
+    33: 1,  # Schedule step
+    49: 255,  # Active preset: auto
     56: 255,  # Operating mode: auto
     65: 1,  # Fan speed
     66: 0,  # Bypass activation
     67: 0,  # Temperature profile
+    70: 0,  # Supply fan mode: balanced
+    71: 0,  # Exhaust fan mode: balanced
     117: 38,
     118: 35,
     119: 109,
@@ -67,7 +78,9 @@ SENSOR_VALUES = {
     144: 0,
     145: 0,
     146: 0,
+    176: 0,  # RF pairing mode
     192: 90,
+    208: "celsius",
     209: 13.3,
     210: True,
     211: False,
@@ -78,14 +91,21 @@ SENSOR_VALUES = {
     216: 0,
     217: 86,
     218: 528,
+    219: 0,  # Frost preheater power
     221: 20.3,
     225: 1,
+    226: 0,  # Modulated fan speed
     227: 0,
+    228: 0,  # Frost protection unbalance
     230: ["Bypass"],
+    256: 0,  # User level: basic
+    257: 0,  # Commissioning step
+    273: 21.0,
     274: 20.1,
     275: 14.4,
     276: 13.0,
     278: 20.3,
+    289: 50,
     290: 61,
     291: 86,
     292: 82,
@@ -108,12 +128,23 @@ SENSOR_VALUES = {
     **dict.fromkeys(range(SENSOR_CO2_1, SENSOR_CO2_8 + 1), 650),
 }
 PROPERTY_VALUES = [
+    (PROPERTY_FLOW_AWAY, 90),
+    (PROPERTY_FLOW_LOW, 125),
+    (PROPERTY_FLOW_MEDIUM, 200),
+    (PROPERTY_FLOW_HIGH, 300),
+    (PROPERTY_AIRFLOW_UNIT, 3),
+    (PROPERTY_UNBALANCE, 0.0),
     (PROPERTY_TEMPERATURE_PROFILE_MODE, "adaptive"),
     (PROPERTY_SENSOR_VENTILATION_TEMP_PASSIVE, "auto"),
     (PROPERTY_SENSOR_VENTILATION_HUMIDITY_COMFORT, "off"),
     (PROPERTY_SENSOR_VENTILATION_HUMIDITY_PROTECTION, "auto"),
 ]
 PROPERTY_CONSTRAINTS = [
+    (PROPERTY_FLOW_AWAY, PropertyConstraints(90, 90, 125, 5)),
+    (PROPERTY_FLOW_LOW, PropertyConstraints(125, 90, 200, 5)),
+    (PROPERTY_FLOW_MEDIUM, PropertyConstraints(200, 90, 480, 5)),
+    (PROPERTY_FLOW_HIGH, PropertyConstraints(300, 200, 480, 5)),
+    (PROPERTY_UNBALANCE, PropertyConstraints(0.0, -15.0, 15.0, 0.1)),
     (PROPERTY_RMOT_HEATING_THRESHOLD, PropertyConstraints(15.0, 0.0, 15.0, 1.0)),
     (PROPERTY_RMOT_COOLING_THRESHOLD, PropertyConstraints(16.0, 15.0, 40.0, 1.0)),
     (PROPERTY_PROFILE_TEMPERATURE_WARM, PropertyConstraints(23.0, 23.0, 28.9, 1.0)),
@@ -137,8 +168,8 @@ def mock_config_entry() -> MockConfigEntry:
 def mock_setup_entry() -> Generator[AsyncMock]:
     """Don't set up the config entry that a flow creates, nor unload it."""
     with (
-        patch("custom_components.comfoconnect.async_setup_entry", return_value=True) as setup_entry,
-        patch("custom_components.comfoconnect.async_unload_entry", return_value=True),
+        patch("custom_components.comfoq.async_setup_entry", return_value=True) as setup_entry,
+        patch("custom_components.comfoq.async_unload_entry", return_value=True),
     ):
         yield setup_entry
 
@@ -149,14 +180,14 @@ def mock_bridge() -> Generator[MagicMock]:
     bridge = create_autospec(Bridge, instance=True)
     bridge.host = HOST
     bridge.uuid = BRIDGE_UUID
-    with patch("custom_components.comfoconnect.config_flow.Bridge", return_value=bridge):
+    with patch("custom_components.comfoq.config_flow.Bridge", return_value=bridge):
         yield bridge
 
 
 @pytest.fixture
 def mock_discover_bridges(mock_bridge: MagicMock) -> Generator[AsyncMock]:
     """Let the config flow discover the bridge."""
-    with patch("custom_components.comfoconnect.config_flow.aiocomfoconnect.discover_bridges", return_value=[mock_bridge]) as discover_bridges:
+    with patch("custom_components.comfoq.config_flow.aiocomfoconnect.discover_bridges", return_value=[mock_bridge]) as discover_bridges:
         yield discover_bridges
 
 
@@ -184,7 +215,7 @@ def alarms() -> dict[int, str] | None:
 
 
 @pytest.fixture
-def mock_comfoconnect(nodes: list[Node], node_info: dict[int | None, NodeInfo], alarms: dict[int, str] | None) -> Generator[dict[str, MagicMock]]:
+def mock_comfoq(nodes: list[Node], node_info: dict[int | None, NodeInfo], alarms: dict[int, str] | None) -> Generator[dict[str, MagicMock]]:
     """
     Patch the library's session with a ComfoAir Q450 behind a LAN C, and return its mocked methods by name.
 
@@ -216,6 +247,13 @@ def mock_comfoconnect(nodes: list[Node], node_info: dict[int | None, NodeInfo], 
     async def get_property_constraints(self: ComfoConnect, prop: Property, node_id: int | None = None) -> PropertyConstraints:
         return next(constraints for known, constraints in PROPERTY_CONSTRAINTS if known == prop)
 
+    async def get_properties(self: ComfoConnect, props: list[Property], node_id: int | None = None) -> list:
+        # A Property is unhashable, so match by equality.
+        return [next(value for known, value in PROPERTY_VALUES if known == prop) for prop in props]
+
+    async def get_timer(self: ComfoConnect, subunit: int, timer: int) -> TimerEntry:
+        return TimerEntry(False, 0, 0, 0, 0)
+
     # The value a method returns, or a function it runs instead; the setters return nothing.
     methods = {
         "connect": connect,
@@ -224,6 +262,8 @@ def mock_comfoconnect(nodes: list[Node], node_info: dict[int | None, NodeInfo], 
         "register_sensor": register_sensor,
         "get_property": get_property,
         "get_property_constraints": get_property_constraints,
+        "get_properties": get_properties,
+        "get_timer": get_timer,
         "set_property": None,
         "get_mode": "auto",
         "set_mode": None,
@@ -284,12 +324,12 @@ async def init_integration(
     hass: HomeAssistant,
     enable_custom_integrations: None,
     mock_config_entry: MockConfigEntry,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     platforms: list[Platform],
 ) -> MockConfigEntry:
     """Set up the integration with the unit and the bridge on the bus."""
     mock_config_entry.add_to_hass(hass)
-    with patch("custom_components.comfoconnect.PLATFORMS", platforms):
+    with patch("custom_components.comfoq.PLATFORMS", platforms):
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
         await hass.async_block_till_done()
     return mock_config_entry

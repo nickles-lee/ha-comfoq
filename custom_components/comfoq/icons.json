@@ -1,0 +1,179 @@
+{
+  "entity": {
+    "button": {
+      "cancel_boost": {
+        "default": "mdi:fan-off"
+      },
+      "cancel_away": {
+        "default": "mdi:home-import-outline"
+      }
+    },
+    "fan": {
+      "ventilation": {
+        "default": "mdi:air-conditioner"
+      }
+    },
+    "select": {
+      "select_mode": {
+        "default": "mdi:fan-auto"
+      },
+      "bypass_mode": {
+        "default": "mdi:camera-iris"
+      },
+      "temperature_profile": {
+        "default": "mdi:thermometer-auto"
+      },
+      "temperature_profile_mode": {
+        "default": "mdi:thermometer-auto"
+      },
+      "boost_timeout": {
+        "default": "mdi:fan-plus"
+      },
+      "bypass_timeout": {
+        "default": "mdi:camera-iris"
+      },
+      "sensor_ventmode_temperature_passive": {
+        "default": "mdi:thermometer-auto"
+      },
+      "sensor_ventmode_humidity_comfort": {
+        "default": "mdi:water-percent"
+      },
+      "sensor_ventmode_humidity_protection": {
+        "default": "mdi:water-alert"
+      },
+      "away_quick_timer": {
+        "default": "mdi:home-export-outline"
+      }
+    },
+    "sensor": {
+      "supply_fan_speed": {
+        "default": "mdi:fan-plus"
+      },
+      "supply_fan_duty": {
+        "default": "mdi:fan-plus"
+      },
+      "exhaust_fan_speed": {
+        "default": "mdi:fan-minus"
+      },
+      "exhaust_fan_duty": {
+        "default": "mdi:fan-minus"
+      },
+      "supply_airflow": {
+        "default": "mdi:fan-plus"
+      },
+      "exhaust_airflow": {
+        "default": "mdi:fan-minus"
+      },
+      "bypass_state": {
+        "default": "mdi:camera-iris"
+      },
+      "days_to_replace_filter": {
+        "default": "mdi:calendar"
+      },
+      "postheater_state": {
+        "default": "mdi:radiator"
+      },
+      "sensor_based_ventilation_state": {
+        "default": "mdi:auto-fix"
+      },
+      "flow_restriction": {
+        "default": "mdi:fan-alert"
+      },
+      "active_preset": {
+        "default": "mdi:play-circle-outline"
+      },
+      "active_preset_end": {
+        "default": "mdi:calendar-clock"
+      },
+      "device_state": {
+        "default": "mdi:state-machine"
+      },
+      "filter_state": {
+        "default": "mdi:air-filter"
+      },
+      "supply_fan_mode": {
+        "default": "mdi:fan-plus"
+      },
+      "exhaust_fan_mode": {
+        "default": "mdi:fan-minus"
+      },
+      "frost_protection": {
+        "default": "mdi:snowflake-alert"
+      },
+      "schedule_step": {
+        "default": "mdi:calendar-sync"
+      },
+      "airflow_unit": {
+        "default": "mdi:weather-windy"
+      },
+      "temperature_unit": {
+        "default": "mdi:thermometer"
+      },
+      "user_level": {
+        "default": "mdi:account-cog"
+      },
+      "commissioning_step": {
+        "default": "mdi:wrench-cog"
+      },
+      "frost_preheater_power": {
+        "default": "mdi:radiator"
+      },
+      "modulated_fan_speed": {
+        "default": "mdi:fan"
+      },
+      "rf_pairing_mode": {
+        "default": "mdi:remote"
+      },
+      "room_temperature": {
+        "default": "mdi:thermometer"
+      },
+      "room_humidity": {
+        "default": "mdi:water-percent"
+      }
+    },
+    "binary_sensor": {
+      "flow_restriction_active": {
+        "default": "mdi:fan-alert"
+      },
+      "frost_protection_active": {
+        "default": "mdi:snowflake-alert"
+      },
+      "away_active": {
+        "default": "mdi:home-export-outline"
+      }
+    },
+    "number": {
+      "flow_away": {
+        "default": "mdi:weather-windy"
+      },
+      "flow_low": {
+        "default": "mdi:weather-windy"
+      },
+      "flow_medium": {
+        "default": "mdi:weather-windy"
+      },
+      "flow_high": {
+        "default": "mdi:weather-windy"
+      },
+      "unbalance": {
+        "default": "mdi:scale-balance"
+      },
+      "adaptive_airflow": {
+        "default": "mdi:air-filter"
+      }
+    },
+    "datetime": {
+      "away_until": {
+        "default": "mdi:calendar-clock"
+      }
+    }
+  },
+  "services": {
+    "start_boost": {
+      "service": "mdi:fan-plus"
+    },
+    "set_away": {
+      "service": "mdi:home-clock-outline"
+    }
+  }
+}

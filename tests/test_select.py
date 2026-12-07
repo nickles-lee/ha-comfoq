@@ -18,7 +18,7 @@ from aiocomfoconnect.sensors import (
     SENSOR_PRESET_TIMERS,
     SENSOR_PROFILE_TEMPERATURE,
 )
-from custom_components.comfoconnect.const import DOMAIN
+from custom_components.comfoq.const import DOMAIN
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.components.select import ATTR_OPTION, SERVICE_SELECT_OPTION
 from homeassistant.components.select import DOMAIN as SELECT_DOMAIN
@@ -59,8 +59,8 @@ async def test_entities(
         ("select.comfoairq_humidity_protection_ventilation", "off", "set_property", (PROPERTY_SENSOR_VENTILATION_HUMIDITY_PROTECTION, "off")),
         ("select.comfoairq_boost_mode", "10", "set_boost", (True, 600)),
         ("select.comfoairq_boost_mode", "off", "set_boost", (False,)),
-        ("select.comfoairq_away_mode", "20160", "set_away", (True, 1209600)),
-        ("select.comfoairq_away_mode", "off", "set_away", (False,)),
+        ("select.comfoairq_away_quick_timer", "20160", "set_away", (True, 1209600)),
+        ("select.comfoairq_away_quick_timer", "off", "set_away", (False,)),
         ("select.comfoairq_bypass_timer", "60", "set_bypass", ("on", 3600)),
         ("select.comfoairq_bypass_timer", "off", "set_bypass", ("auto",)),
     ],
@@ -68,7 +68,7 @@ async def test_entities(
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_select_option(
     hass: HomeAssistant,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     init_integration: MockConfigEntry,
     entity_id: str,
     option: str,
@@ -78,16 +78,16 @@ async def test_select_option(
     """Test that an option is sent to the unit, and shown at once."""
     await hass.services.async_call(SELECT_DOMAIN, SERVICE_SELECT_OPTION, {ATTR_ENTITY_ID: entity_id, ATTR_OPTION: option}, blocking=True)
 
-    mock_comfoconnect[method].assert_awaited_once_with(ANY, *args)
+    mock_comfoq[method].assert_awaited_once_with(ANY, *args)
     expected = option if option in ("off", "auto", "on") or not option.isdigit() else "active"
     assert hass.states.get(entity_id).state == expected
 
 
 @pytest.mark.parametrize(("running", "expected"), [(False, "off"), (True, "active")])
-@pytest.mark.parametrize(("entity_id", "getter"), [("select.comfoairq_boost_mode", "get_boost"), ("select.comfoairq_away_mode", "get_away")])
+@pytest.mark.parametrize(("entity_id", "getter"), [("select.comfoairq_boost_mode", "get_boost"), ("select.comfoairq_away_quick_timer", "get_away")])
 async def test_select_active_reads_the_timer(
     hass: HomeAssistant,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     init_integration: MockConfigEntry,
     entity_id: str,
     getter: str,
@@ -95,33 +95,33 @@ async def test_select_active_reads_the_timer(
     expected: str,
 ) -> None:
     """Test that choosing active only shows whether the timer runs, without starting one."""
-    mock_comfoconnect[getter].return_value = running
+    mock_comfoq[getter].return_value = running
 
     await hass.services.async_call(SELECT_DOMAIN, SERVICE_SELECT_OPTION, {ATTR_ENTITY_ID: entity_id, ATTR_OPTION: "active"}, blocking=True)
 
     assert hass.states.get(entity_id).state == expected
-    mock_comfoconnect["set_boost"].assert_not_awaited()
-    mock_comfoconnect["set_away"].assert_not_awaited()
+    mock_comfoq["set_boost"].assert_not_awaited()
+    mock_comfoq["set_away"].assert_not_awaited()
 
 
 @pytest.mark.parametrize(("bypass", "expected"), [("on", "active"), ("auto", "off"), ("off", "off")])
 async def test_bypass_timer_active_reads_the_bypass(
-    hass: HomeAssistant, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry, bypass: str, expected: str
+    hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry, bypass: str, expected: str
 ) -> None:
     """Test that choosing active on the bypass timer only shows whether bypass is forced on."""
-    mock_comfoconnect["get_bypass"].return_value = bypass
+    mock_comfoq["get_bypass"].return_value = bypass
 
     await hass.services.async_call(
         SELECT_DOMAIN, SERVICE_SELECT_OPTION, {ATTR_ENTITY_ID: "select.comfoairq_bypass_timer", ATTR_OPTION: "active"}, blocking=True
     )
 
     assert hass.states.get("select.comfoairq_bypass_timer").state == expected
-    mock_comfoconnect["set_bypass"].assert_not_awaited()
+    mock_comfoq["set_bypass"].assert_not_awaited()
 
 
-async def test_select_option_failed(hass: HomeAssistant, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
+async def test_select_option_failed(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
     """Test that an option the unit doesn't take raises an error, and keeps the option the unit reported."""
-    mock_comfoconnect["set_boost"].side_effect = AioComfoConnectTimeout("No answer")
+    mock_comfoq["set_boost"].side_effect = AioComfoConnectTimeout("No answer")
 
     with pytest.raises(HomeAssistantError) as failure:
         await hass.services.async_call(
@@ -141,15 +141,15 @@ async def test_select_option_failed(hass: HomeAssistant, mock_comfoconnect: dict
 async def test_boost_and_away_follow_the_pushed_timers(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     init_integration: MockConfigEntry,
     value: int,
     boost: str,
     away: str,
 ) -> None:
     """Test that boost and away follow bit 6 and bit 11 of the running preset timers, and are only read at setup."""
-    mock_comfoconnect["get_boost"].reset_mock()
-    mock_comfoconnect["get_away"].reset_mock()
+    mock_comfoq["get_boost"].reset_mock()
+    mock_comfoq["get_away"].reset_mock()
 
     push_sensor(init_integration, SENSOR_PRESET_TIMERS, value)
     freezer.tick(timedelta(minutes=1))
@@ -157,9 +157,9 @@ async def test_boost_and_away_follow_the_pushed_timers(
     await hass.async_block_till_done()
 
     assert hass.states.get("select.comfoairq_boost_mode").state == boost
-    assert hass.states.get("select.comfoairq_away_mode").state == away
-    mock_comfoconnect["get_boost"].assert_not_awaited()
-    mock_comfoconnect["get_away"].assert_not_awaited()
+    assert hass.states.get("select.comfoairq_away_quick_timer").state == away
+    mock_comfoq["get_boost"].assert_not_awaited()
+    mock_comfoq["get_away"].assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -188,30 +188,30 @@ async def test_select_follows_the_pushed_sensor(
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_settings_are_read_every_five_minutes(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry
 ) -> None:
     """Test that a setting that hardly changes is read at most every five minutes, though selects are polled more often."""
-    mock_comfoconnect["get_balance_mode"].reset_mock()
+    mock_comfoq["get_balance_mode"].reset_mock()
 
     freezer.tick(timedelta(minutes=1))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    mock_comfoconnect["get_balance_mode"].assert_not_awaited()
+    mock_comfoq["get_balance_mode"].assert_not_awaited()
 
-    mock_comfoconnect["get_balance_mode"].return_value = "exhaust_only"
+    mock_comfoq["get_balance_mode"].return_value = "exhaust_only"
     freezer.tick(timedelta(minutes=4))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    mock_comfoconnect["get_balance_mode"].assert_awaited_once()
+    mock_comfoq["get_balance_mode"].assert_awaited_once()
     assert hass.states.get("select.comfoairq_balance_mode").state == "exhaust_only"
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_setting_read_failed(
-    hass: HomeAssistant, freezer: FrozenDateTimeFactory, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry
 ) -> None:
     """Test that a setting the unit doesn't answer keeps the value it had."""
-    mock_comfoconnect["get_balance_mode"].side_effect = AioComfoConnectTimeout("No answer")
+    mock_comfoq["get_balance_mode"].side_effect = AioComfoConnectTimeout("No answer")
 
     freezer.tick(timedelta(minutes=5))
     async_fire_time_changed(hass)
@@ -222,10 +222,10 @@ async def test_setting_read_failed(
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_temperature_profile_mode_external_setpoint(
-    hass: HomeAssistant, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
+    hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry, freezer: FrozenDateTimeFactory
 ) -> None:
     """Test that the external setpoint mode, which the unit doesn't offer to set, is shown as unknown."""
-    mock_comfoconnect["get_property"].side_effect = ValueError("Invalid value: 2")
+    mock_comfoq["get_property"].side_effect = ValueError("Invalid value: 2")
 
     freezer.tick(timedelta(minutes=5))
     async_fire_time_changed(hass)

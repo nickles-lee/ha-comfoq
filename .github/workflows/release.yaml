@@ -22,7 +22,7 @@ jobs:
 
       - name: Check that the tag matches the version in the manifest
         run: |
-          version="$(python3 -c "import json; print(json.load(open('custom_components/comfoconnect/manifest.json'))['version'])")"
+          version="$(python3 -c "import json; print(json.load(open('custom_components/comfoq/manifest.json'))['version'])")"
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
             echo "Tag ${GITHUB_REF_NAME} does not match version ${version} in the manifest, which is the version HACS shows."
             exit 1

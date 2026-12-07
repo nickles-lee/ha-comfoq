@@ -1,0 +1,32 @@
+start_boost:
+  target:
+    entity:
+      integration: comfoq
+      domain: fan
+  fields:
+    duration:
+      required: true
+      example: "01:30:00"
+      selector:
+        duration:
+set_away:
+  target:
+    entity:
+      integration: comfoq
+      domain: datetime
+  fields:
+    until:
+      required: false
+      example: "2026-12-24 18:00:00"
+      selector:
+        datetime:
+    duration:
+      required: false
+      example: "02:00:00"
+      selector:
+        duration:
+    enabled:
+      required: false
+      default: true
+      selector:
+        boolean:

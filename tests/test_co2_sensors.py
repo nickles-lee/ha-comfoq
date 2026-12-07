@@ -7,7 +7,7 @@ from aiocomfoconnect.bridge import Node
 from aiocomfoconnect.comfoconnect import NodeInfo
 from aiocomfoconnect.const import ProductId
 from aiocomfoconnect.sensors import SENSOR_CO2_1, SENSOR_CO2_2
-from custom_components.comfoconnect.const import DOMAIN
+from custom_components.comfoq.const import DOMAIN
 from homeassistant.const import STATE_UNAVAILABLE, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr

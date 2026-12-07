@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
 from aiocomfoconnect.exceptions import AioComfoConnectTimeout, ComfoConnectNotAllowed, ComfoConnectOtherSession
-from custom_components.comfoconnect.config_flow import COMFOCONNECT_MANUAL_BRIDGE_ID, DEFAULT_PIN
-from custom_components.comfoconnect.const import CONF_LOCAL_UUID, CONF_UUID, DOMAIN
+from custom_components.comfoq.config_flow import COMFOCONNECT_MANUAL_BRIDGE_ID, DEFAULT_PIN
+from custom_components.comfoq.const import CONF_LOCAL_UUID, CONF_UUID, DOMAIN
 from homeassistant.config_entries import SOURCE_IMPORT, SOURCE_USER
 from homeassistant.const import CONF_HOST, CONF_PIN
 from homeassistant.core import HomeAssistant

@@ -71,6 +71,15 @@
       },
       "active_alarms": {
         "name": "Active alarms"
+      },
+      "flow_restriction_active": {
+        "name": "Flow restriction active"
+      },
+      "frost_protection_active": {
+        "name": "Frost protection active"
+      },
+      "away_active": {
+        "name": "Away active"
       }
     },
     "button": {
@@ -111,6 +120,24 @@
       },
       "profile_temperature_cool": {
         "name": "Cool profile temperature"
+      },
+      "flow_away": {
+        "name": "Installer: Away airflow"
+      },
+      "flow_low": {
+        "name": "Installer: Low airflow"
+      },
+      "flow_medium": {
+        "name": "Installer: Medium airflow"
+      },
+      "flow_high": {
+        "name": "Installer: High airflow"
+      },
+      "unbalance": {
+        "name": "Installer: Unbalance"
+      },
+      "adaptive_airflow": {
+        "name": "Adaptive airflow"
       }
     },
     "select": {
@@ -125,8 +152,8 @@
         "name": "Bypass Mode",
         "state": {
           "auto": "Auto",
-          "on": "On",
-          "off": "Off"
+          "on": "Activated",
+          "off": "Deactivated"
         }
       },
       "balance_mode": {
@@ -134,7 +161,7 @@
         "state": {
           "balance": "Balance",
           "supply_only": "Supply only",
-          "exhaust_only": "Exhaust only"
+          "exhaust_only": "Extract only"
         }
       },
       "temperature_profile": {
@@ -172,24 +199,6 @@
           "60": "60 minutes"
         }
       },
-      "away_timeout": {
-        "name": "Away Mode",
-        "state": {
-          "off": "Off",
-          "active": "Active",
-          "10": "10 minutes",
-          "20": "20 minutes",
-          "30": "30 minutes",
-          "40": "40 minutes",
-          "50": "50 minutes",
-          "60": "60 minutes",
-          "120": "2 hours",
-          "480": "8 hours",
-          "1440": "24 hours",
-          "10080": "7 days",
-          "20160": "14 days"
-        }
-      },
       "bypass_timeout": {
         "name": "Bypass timer",
         "state": {
@@ -206,7 +215,7 @@
       "sensor_ventmode_temperature_passive": {
         "name": "Temperature sensor ventilation",
         "state": {
-          "auto": "Auto",
+          "auto": "Auto only",
           "on": "On",
           "off": "Off"
         }
@@ -214,7 +223,7 @@
       "sensor_ventmode_humidity_comfort": {
         "name": "Humidity comfort ventilation",
         "state": {
-          "auto": "Auto",
+          "auto": "Auto only",
           "on": "On",
           "off": "Off"
         }
@@ -222,9 +231,27 @@
       "sensor_ventmode_humidity_protection": {
         "name": "Humidity protection ventilation",
         "state": {
-          "auto": "Auto",
+          "auto": "Auto only",
           "on": "On",
           "off": "Off"
+        }
+      },
+      "away_quick_timer": {
+        "name": "Away quick timer",
+        "state": {
+          "off": "Off",
+          "active": "Active",
+          "10": "10 minutes",
+          "20": "20 minutes",
+          "30": "30 minutes",
+          "40": "40 minutes",
+          "50": "50 minutes",
+          "60": "60 minutes",
+          "120": "2 hours",
+          "480": "8 hours",
+          "1440": "24 hours",
+          "10080": "7 days",
+          "20160": "14 days"
         }
       }
     },
@@ -286,18 +313,6 @@
       "days_to_replace_filter": {
         "name": "Days to replace filter"
       },
-      "ventilation_current_power_usage": {
-        "name": "Ventilation current power usage"
-      },
-      "ventilation_total_energy_usage": {
-        "name": "Ventilation total energy usage"
-      },
-      "preheater_current_power_usage": {
-        "name": "Preheater current power usage"
-      },
-      "preheater_total_energy_usage": {
-        "name": "Preheater total energy usage"
-      },
       "analog_input_1": {
         "name": "Analog Input 1"
       },
@@ -310,9 +325,6 @@
       "analog_input_4": {
         "name": "Analog Input 4"
       },
-      "airflow_constraint": {
-        "name": "Airflow Constraint"
-      },
       "comfofond_ghe_state": {
         "name": "ComfoFond GHE state"
       },
@@ -324,12 +336,6 @@
       },
       "comfocool_condensor_temperature": {
         "name": "ComfoCool condensor temperature"
-      },
-      "ventilation_year_energy_usage": {
-        "name": "Ventilation year energy usage"
-      },
-      "preheater_year_energy_usage": {
-        "name": "Preheater year energy usage"
       },
       "avoided_heating_power": {
         "name": "Avoided heating power"
@@ -362,10 +368,151 @@
           "active": "Active",
           "overruling": "Overruling"
         }
+      },
+      "power_usage": {
+        "name": "Power usage"
+      },
+      "energy_total": {
+        "name": "Energy total"
+      },
+      "energy_year": {
+        "name": "Energy year"
+      },
+      "preheater_power_usage": {
+        "name": "Preheater power usage"
+      },
+      "preheater_energy_total": {
+        "name": "Preheater energy total"
+      },
+      "preheater_energy_year": {
+        "name": "Preheater energy year"
+      },
+      "flow_restriction": {
+        "name": "Flow restriction"
+      },
+      "active_preset": {
+        "name": "Active preset",
+        "state": {
+          "auto": "Auto",
+          "temporary_override": "Temporary override",
+          "manual": "Manual",
+          "boost": "Boost",
+          "away": "Away"
+        }
+      },
+      "active_preset_end": {
+        "name": "Active preset end"
+      },
+      "device_state": {
+        "name": "Device state",
+        "state": {
+          "init": "Init",
+          "normal": "Normal",
+          "filter_wizard": "Filter wizard",
+          "commissioning": "Commissioning",
+          "supplier_factory": "Supplier factory",
+          "zehnder_factory": "Zehnder factory",
+          "standby": "Standby",
+          "away": "Away",
+          "direct_fan_control": "Direct fan control"
+        }
+      },
+      "filter_state": {
+        "name": "Filter state",
+        "state": {
+          "init": "Init",
+          "normal": "Normal",
+          "filter_wizard": "Filter wizard",
+          "commissioning": "Commissioning",
+          "supplier_factory": "Supplier factory",
+          "zehnder_factory": "Zehnder factory",
+          "recovery": "Recovery",
+          "service_print": "Service print",
+          "component_check": "Component check"
+        }
+      },
+      "supply_fan_mode": {
+        "name": "Supply fan mode",
+        "state": {
+          "balanced": "Balanced",
+          "supply_only": "Supply only"
+        }
+      },
+      "exhaust_fan_mode": {
+        "name": "Exhaust fan mode",
+        "state": {
+          "balanced": "Balanced",
+          "exhaust_only": "Exhaust only"
+        }
+      },
+      "frost_protection": {
+        "name": "Frost protection"
+      },
+      "schedule_step": {
+        "name": "Schedule step"
+      },
+      "airflow_unit": {
+        "name": "Airflow unit",
+        "state": {
+          "kgph": "kg/h",
+          "lps": "L/s",
+          "m3ph": "m\u00b3/h"
+        }
+      },
+      "temperature_unit": {
+        "name": "Temperature unit",
+        "state": {
+          "celsius": "Celsius",
+          "fahrenheit": "Fahrenheit"
+        }
+      },
+      "user_level": {
+        "name": "User level",
+        "state": {
+          "basic": "Basic",
+          "advanced": "Advanced",
+          "installer": "Installer"
+        }
+      },
+      "commissioning_step": {
+        "name": "Commissioning step"
+      },
+      "frost_preheater_power": {
+        "name": "Frost preheater power"
+      },
+      "modulated_fan_speed": {
+        "name": "Modulated fan speed"
+      },
+      "rf_pairing_mode": {
+        "name": "RF pairing mode",
+        "state": {
+          "not_running": "Not running",
+          "running": "Running",
+          "done": "Done",
+          "failed": "Failed",
+          "aborted": "Aborted"
+        }
+      },
+      "room_temperature": {
+        "name": "Room temperature"
+      },
+      "room_humidity": {
+        "name": "Room humidity"
+      }
+    },
+    "datetime": {
+      "away_until": {
+        "name": "Away until"
       }
     }
   },
   "selector": {
+    "adaptive_slot": {
+      "options": {
+        "low": "Low",
+        "medium": "Medium"
+      }
+    },
     "bridge": {
       "options": {
         "manual": "Enter the address of a bridge"
@@ -380,6 +527,24 @@
         "duration": {
           "name": "Duration",
           "description": "How long boost mode stays on."
+        }
+      }
+    },
+    "set_away": {
+      "name": "Set away mode",
+      "description": "Start away mode until a datetime, or for a duration. Use the Cancel away button or enabled: false to stop it.",
+      "fields": {
+        "until": {
+          "name": "Until",
+          "description": "The date and time away mode ends."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long away mode stays on, if no end time is given."
+        },
+        "enabled": {
+          "name": "Enabled",
+          "description": "Set to false to cancel away mode."
         }
       }
     }
@@ -405,6 +570,42 @@
     },
     "start_boost_failed": {
       "message": "Failed to start boost: {error}"
+    },
+    "flow_out_of_range": {
+      "message": "The airflow for {entity} must be between {min} and {max}."
+    },
+    "away_until_in_past": {
+      "message": "Away mode must end in the future."
+    },
+    "away_until_required": {
+      "message": "Give an end time or a duration to start away mode."
+    },
+    "adaptive_away_active": {
+      "message": "Away mode is active. Cancel it before setting an adaptive airflow."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Zehnder ComfoQ options",
+        "description": "Adaptive airflow is an advanced, opt-in feature. It writes and activates one of the commissioned airflow presets (Low or Medium) so Home Assistant can set a target airflow. High is never used, because the unit's passive temperature, humidity protection and boost use it. Enable it only if you accept that it changes a commissioned value.",
+        "data": {
+          "model_override": "Model override",
+          "adaptive_airflow": "Enable adaptive airflow",
+          "adaptive_slot": "Modulation slot",
+          "adaptive_keep_manual": "Set manual mode"
+        },
+        "data_description": {
+          "model_override": "Shown as the unit's model. Leave empty to use what the unit reports. Set it to e.g. ComfoAir Q450 if the unit reports another variant.",
+          "adaptive_airflow": "Allow Home Assistant to write a target airflow into the selected preset. Off by default.",
+          "adaptive_slot": "The preset used for modulation. Low and Medium are safe; High is reserved for boost and the unit's own protections.",
+          "adaptive_keep_manual": "Switch the unit to manual mode when the target airflow is set, so the unit does not treat it as a temporary override."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the unit to read or restore the airflow preset.",
+      "unknown": "[%key:common::config_flow::error::unknown%]"
     }
   }
 }

@@ -4,7 +4,7 @@ from unittest.mock import ANY, MagicMock
 
 import pytest
 from aiocomfoconnect.exceptions import AioComfoConnectTimeout
-from custom_components.comfoconnect.const import DOMAIN
+from custom_components.comfoq.const import DOMAIN
 from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN
 from homeassistant.components.button import SERVICE_PRESS
 from homeassistant.const import ATTR_ENTITY_ID, Platform
@@ -38,17 +38,17 @@ async def test_entities(
     ],
 )
 async def test_press(
-    hass: HomeAssistant, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry, entity_id: str, method: str, args: tuple
+    hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry, entity_id: str, method: str, args: tuple
 ) -> None:
     """Test that pressing a button sends its command to the unit."""
     await hass.services.async_call(BUTTON_DOMAIN, SERVICE_PRESS, {ATTR_ENTITY_ID: entity_id}, blocking=True)
 
-    mock_comfoconnect[method].assert_awaited_once_with(ANY, *args)
+    mock_comfoq[method].assert_awaited_once_with(ANY, *args)
 
 
-async def test_press_failed(hass: HomeAssistant, mock_comfoconnect: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
+async def test_press_failed(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
     """Test that a press the unit doesn't answer raises an error."""
-    mock_comfoconnect["set_boost"].side_effect = AioComfoConnectTimeout("No answer")
+    mock_comfoq["set_boost"].side_effect = AioComfoConnectTimeout("No answer")
 
     with pytest.raises(HomeAssistantError) as failure:
         await hass.services.async_call(BUTTON_DOMAIN, SERVICE_PRESS, {ATTR_ENTITY_ID: "button.comfoairq_cancel_boost"}, blocking=True)

@@ -9,7 +9,7 @@ import pytest
 from aiocomfoconnect.bridge import Node
 from aiocomfoconnect.comfoconnect import NodeInfo
 from aiocomfoconnect.const import ConnectionState, ProductId
-from custom_components.comfoconnect.const import DOMAIN
+from custom_components.comfoq.const import DOMAIN
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr

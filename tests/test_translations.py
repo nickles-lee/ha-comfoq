@@ -9,14 +9,14 @@ from types import SimpleNamespace
 
 import pytest
 from aiocomfoconnect.sensors import SENSOR_TEMPERATURE_EXTRACT
-from custom_components.comfoconnect.binary_sensor import SENSOR_TYPES as BINARY_SENSOR_TYPES
-from custom_components.comfoconnect.binary_sensor import ComfoConnectAlarmBinarySensor
-from custom_components.comfoconnect.button import BUTTON_TYPES
-from custom_components.comfoconnect.const import DOMAIN
-from custom_components.comfoconnect.fan import PRESET_MODES, ComfoConnectFan
-from custom_components.comfoconnect.number import NUMBER_TYPES
-from custom_components.comfoconnect.select import SELECT_TYPES
-from custom_components.comfoconnect.sensor import SENSOR_TYPES
+from custom_components.comfoq.binary_sensor import SENSOR_TYPES as BINARY_SENSOR_TYPES
+from custom_components.comfoq.binary_sensor import ComfoConnectAlarmBinarySensor
+from custom_components.comfoq.button import BUTTON_TYPES
+from custom_components.comfoq.const import DOMAIN
+from custom_components.comfoq.fan import PRESET_MODES, ComfoConnectFan
+from custom_components.comfoq.number import FLOW_NUMBER_TYPES, NUMBER_TYPES
+from custom_components.comfoq.select import SELECT_TYPES
+from custom_components.comfoq.sensor import SENSOR_TYPES
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -42,7 +42,7 @@ def test_every_entity_and_option_is_translated(name: str) -> None:
         "sensor": SENSOR_TYPES,
         "binary_sensor": BINARY_SENSOR_TYPES,
         "select": SELECT_TYPES,
-        "number": NUMBER_TYPES,
+        "number": (*NUMBER_TYPES, *FLOW_NUMBER_TYPES),
         "button": BUTTON_TYPES,
     }
     for platform, items in descriptions.items():
@@ -52,6 +52,13 @@ def test_every_entity_and_option_is_translated(name: str) -> None:
             assert all(TRANSLATION_KEY.match(option) for option in options)
             assert set(options) <= set(translations[platform][description.translation_key].get("state", {}))
     assert translations["binary_sensor"][ComfoConnectAlarmBinarySensor(bridge).translation_key]["name"]
+    for platform, key in (
+        ("sensor", "flow_restriction"),
+        ("sensor", "active_preset_end"),
+        ("number", "adaptive_airflow"),
+        ("datetime", "away_until"),
+    ):
+        assert translations[platform][key]["name"]
     fan = translations["fan"][ComfoConnectFan(bridge, None).translation_key]
     assert set(fan["state_attributes"]["preset_mode"]["state"]) == set(PRESET_MODES)
     if name == "translations/en.json":

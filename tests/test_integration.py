@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-COMPONENT_PATH = Path(__file__).parent.parent / "custom_components" / "comfoconnect"
+COMPONENT_PATH = Path(__file__).parent.parent / "custom_components" / "comfoq"
 MANIFEST_PATH = COMPONENT_PATH / "manifest.json"
 PYPROJECT_PATH = Path(__file__).parent.parent / "pyproject.toml"
 
@@ -35,12 +35,12 @@ def manifest_fixture() -> dict:
 @pytest.mark.parametrize("module", MODULES)
 def test_module_can_be_imported(module: str) -> None:
     """Test that every module of the integration can be imported."""
-    importlib.import_module(f"custom_components.comfoconnect.{module}")
+    importlib.import_module(f"custom_components.comfoq.{module}")
 
 
 def test_all_platforms_are_covered() -> None:
     """Test that the platforms the integration sets up are all present."""
-    integration = importlib.import_module("custom_components.comfoconnect")
+    integration = importlib.import_module("custom_components.comfoq")
 
     for platform in integration.PLATFORMS:
         assert platform.value in MODULES
@@ -51,7 +51,7 @@ def test_manifest_has_what_home_assistant_needs(manifest: dict) -> None:
     for key in ("domain", "name", "documentation", "codeowners", "requirements", "version"):
         assert manifest.get(key), f"{key} is missing from the manifest"
 
-    assert manifest["domain"] == "comfoconnect"
+    assert manifest["domain"] == "comfoq"
 
 
 def test_manifest_version_matches_pyproject(manifest: dict) -> None:

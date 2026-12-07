@@ -27,7 +27,7 @@
     'original_device_class': <BinarySensorDeviceClass.PROBLEM: 'problem'>,
     'original_icon': None,
     'original_name': 'Active alarms',
-    'platform': 'comfoconnect',
+    'platform': 'comfoq',
     'previous_unique_id': None,
     'suggested_object_id': None,
     'supported_features': 0,
@@ -47,6 +47,56 @@
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.comfoairq_active_alarms',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': 'off',
+  })
+# ---
+# name: test_entities[binary_sensor.comfoairq_away_active-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': None,
+    'config_entry_id': <ANY>,
+    'config_subentry_id': <ANY>,
+    'device_class': None,
+    'device_id': <ANY>,
+    'disabled_by': None,
+    'domain': 'binary_sensor',
+    'entity_category': None,
+    'entity_id': 'binary_sensor.comfoairq_away_active',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'Away active',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'Away active',
+    'platform': 'comfoq',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'away_active',
+    'unique_id': '00000000000000000000000000000000-away_active',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[binary_sensor.comfoairq_away_active-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'ComfoAirQ Away active',
+    }),
+    'context': <ANY>,
+    'entity_id': 'binary_sensor.comfoairq_away_active',
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,
@@ -81,7 +131,7 @@
     'original_device_class': None,
     'original_icon': None,
     'original_name': 'ComfoCool state',
-    'platform': 'comfoconnect',
+    'platform': 'comfoq',
     'previous_unique_id': None,
     'suggested_object_id': None,
     'supported_features': 0,
@@ -131,7 +181,7 @@
     'original_device_class': None,
     'original_icon': None,
     'original_name': 'ComfoFond GHE present',
-    'platform': 'comfoconnect',
+    'platform': 'comfoq',
     'previous_unique_id': None,
     'suggested_object_id': None,
     'supported_features': 0,
@@ -181,7 +231,7 @@
     'original_device_class': None,
     'original_icon': None,
     'original_name': 'Cooling Season Active',
-    'platform': 'comfoconnect',
+    'platform': 'comfoq',
     'previous_unique_id': None,
     'suggested_object_id': None,
     'supported_features': 0,
@@ -197,6 +247,106 @@
     }),
     'context': <ANY>,
     'entity_id': 'binary_sensor.comfoairq_cooling_season_active',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': 'off',
+  })
+# ---
+# name: test_entities[binary_sensor.comfoairq_flow_restriction_active-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': None,
+    'config_entry_id': <ANY>,
+    'config_subentry_id': <ANY>,
+    'device_class': None,
+    'device_id': <ANY>,
+    'disabled_by': None,
+    'domain': 'binary_sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'binary_sensor.comfoairq_flow_restriction_active',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'Flow restriction active',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'Flow restriction active',
+    'platform': 'comfoq',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'flow_restriction_active',
+    'unique_id': '00000000000000000000000000000000-230',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[binary_sensor.comfoairq_flow_restriction_active-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'ComfoAirQ Flow restriction active',
+    }),
+    'context': <ANY>,
+    'entity_id': 'binary_sensor.comfoairq_flow_restriction_active',
+    'last_changed': <ANY>,
+    'last_reported': <ANY>,
+    'last_updated': <ANY>,
+    'state': 'on',
+  })
+# ---
+# name: test_entities[binary_sensor.comfoairq_frost_protection_active-entry]
+  EntityRegistryEntrySnapshot({
+    'aliases': list([
+      None,
+    ]),
+    'area_id': None,
+    'capabilities': None,
+    'config_entry_id': <ANY>,
+    'config_subentry_id': <ANY>,
+    'device_class': None,
+    'device_id': <ANY>,
+    'disabled_by': None,
+    'domain': 'binary_sensor',
+    'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
+    'entity_id': 'binary_sensor.comfoairq_frost_protection_active',
+    'has_entity_name': True,
+    'hidden_by': None,
+    'icon': None,
+    'id': <ANY>,
+    'labels': set({
+    }),
+    'name': None,
+    'object_id_base': 'Frost protection active',
+    'options': dict({
+    }),
+    'original_device_class': None,
+    'original_icon': None,
+    'original_name': 'Frost protection active',
+    'platform': 'comfoq',
+    'previous_unique_id': None,
+    'suggested_object_id': None,
+    'supported_features': 0,
+    'translation_key': 'frost_protection_active',
+    'unique_id': '00000000000000000000000000000000-228',
+    'unit_of_measurement': None,
+  })
+# ---
+# name: test_entities[binary_sensor.comfoairq_frost_protection_active-state]
+  StateSnapshot({
+    'attributes': ReadOnlyDict({
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'ComfoAirQ Frost protection active',
+    }),
+    'context': <ANY>,
+    'entity_id': 'binary_sensor.comfoairq_frost_protection_active',
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,
@@ -231,7 +381,7 @@
     'original_device_class': None,
     'original_icon': None,
     'original_name': 'Heating Season Active',
-    'platform': 'comfoconnect',
+    'platform': 'comfoq',
     'previous_unique_id': None,
     'suggested_object_id': None,
     'supported_features': 0,
@@ -281,7 +431,7 @@
     'original_device_class': None,
     'original_icon': None,
     'original_name': 'Postheater present',
-    'platform': 'comfoconnect',
+    'platform': 'comfoq',
     'previous_unique_id': None,
     'suggested_object_id': None,
     'supported_features': 0,

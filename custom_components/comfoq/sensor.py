@@ -7,6 +7,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
+from aiocomfoconnect.const import SCHEDULE_PRESET, PdoType
+from aiocomfoconnect.exceptions import AioComfoConnectError
 from aiocomfoconnect.sensors import (
     SENSOR_AIRFLOW_CONSTRAINTS,
     SENSOR_ANALOG_INPUT_1,
@@ -20,23 +22,30 @@ from aiocomfoconnect.sensors import (
     SENSOR_AVOIDED_HEATING_TOTAL,
     SENSOR_AVOIDED_HEATING_TOTAL_YEAR,
     SENSOR_BYPASS_STATE,
+    SENSOR_CHANGING_FILTERS,
     SENSOR_COMFOCOOL_CONDENSOR_TEMP,
     SENSOR_COMFOFOND_GHE_STATE,
     SENSOR_COMFOFOND_TEMP_GROUND,
     SENSOR_COMFOFOND_TEMP_OUTDOOR,
     SENSOR_COMFORTCONTROL_MODE,
     SENSOR_DAYS_TO_REPLACE_FILTER,
+    SENSOR_DEVICE_STATE,
     SENSOR_FAN_EXHAUST_DUTY,
     SENSOR_FAN_EXHAUST_FLOW,
     SENSOR_FAN_EXHAUST_SPEED,
+    SENSOR_FAN_MODE_EXHAUST,
+    SENSOR_FAN_MODE_SUPPLY,
+    SENSOR_FAN_SPEED_MODE_MODULATED,
     SENSOR_FAN_SUPPLY_DUTY,
     SENSOR_FAN_SUPPLY_FLOW,
     SENSOR_FAN_SUPPLY_SPEED,
+    SENSOR_FROSTPROTECTION_UNBALANCE,
     SENSOR_HUMIDITY_AFTER_PREHEATER,
     SENSOR_HUMIDITY_EXHAUST,
     SENSOR_HUMIDITY_EXTRACT,
     SENSOR_HUMIDITY_OUTDOOR,
     SENSOR_HUMIDITY_SUPPLY,
+    SENSOR_OPERATING_MODE_2,
     SENSOR_POSTHEATER_STATE,
     SENSOR_POSTHEATER_TEMPERATURE_BEFORE,
     SENSOR_POWER_USAGE,
@@ -45,6 +54,8 @@ from aiocomfoconnect.sensors import (
     SENSOR_PREHEATER_POWER,
     SENSOR_PREHEATER_POWER_TOTAL,
     SENSOR_PREHEATER_POWER_TOTAL_YEAR,
+    SENSOR_PRESET_TIMERS,
+    SENSOR_RF_PAIRING_MODE,
     SENSOR_RMOT,
     SENSOR_TARGET_TEMPERATURE,
     SENSOR_TEMPERATURE_EXHAUST,
@@ -52,6 +63,7 @@ from aiocomfoconnect.sensors import (
     SENSOR_TEMPERATURE_OUTDOOR,
     SENSOR_TEMPERATURE_SUPPLY,
     SENSOR_UNIT_AIRFLOW,
+    SENSOR_UNIT_TEMPERATURE,
     SENSORS,
 )
 from aiocomfoconnect.sensors import (
@@ -79,6 +91,7 @@ from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util import dt as dt_util
 
 from . import (
     SIGNAL_COMFOCONNECT_UPDATE_RECEIVED,
@@ -102,6 +115,53 @@ COMFORT_CONTROL_STATE = {
     1: "active",
     2: "overruling",
 }
+
+DEVICE_STATES = {
+    0: "init",
+    1: "normal",
+    2: "filter_wizard",
+    3: "commissioning",
+    4: "supplier_factory",
+    5: "zehnder_factory",
+    6: "standby",
+    7: "away",
+    8: "direct_fan_control",
+}
+
+FILTER_STATES = {
+    0: "init",
+    1: "normal",
+    2: "filter_wizard",
+    3: "commissioning",
+    4: "supplier_factory",
+    5: "zehnder_factory",
+    6: "recovery",
+    7: "service_print",
+    8: "component_check",
+}
+
+ACTIVE_PRESETS = {
+    255: "auto",
+    1: "temporary_override",
+    5: "manual",
+    6: "boost",
+    11: "away",
+}
+
+SUPPLY_FAN_MODES = {0: "balanced", 1: "supply_only"}
+EXHAUST_FAN_MODES = {0: "balanced", 1: "exhaust_only"}
+AIRFLOW_UNIT_STATES = {1: "kgph", 2: "lps", 3: "m3ph"}
+TEMPERATURE_UNIT_STATES = {0: "celsius", 1: "fahrenheit"}
+USER_LEVELS = {0: "basic", 1: "advanced", 2: "installer"}
+RF_PAIRING_STATES = {0: "not_running", 1: "running", 2: "done", 3: "failed", 4: "aborted"}
+
+# PDOs the library doesn't name yet.
+SENSOR_ACTIVE_SCHEDULE_ENTRY = SENSORS[33]
+SENSOR_FROST_PREHEATER_POWER = SENSORS[219]
+SENSOR_USER_LEVEL = AioComfoConnectSensor("User level", None, 256, PdoType.TYPE_CN_UINT8)
+SENSOR_COMMISSIONING_STEP = AioComfoConnectSensor("Commissioning step", None, 257, PdoType.TYPE_CN_UINT8)
+SENSOR_ROOM_TEMPERATURE = AioComfoConnectSensor("Room temperature", None, 273, PdoType.TYPE_CN_INT16, lambda x: x / 10)
+SENSOR_ROOM_HUMIDITY = AioComfoConnectSensor("Room humidity", None, 289, PdoType.TYPE_CN_UINT8)
 
 
 @dataclass
@@ -300,7 +360,7 @@ SENSOR_TYPES = (
         key=SENSOR_POWER_USAGE,
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
-        translation_key="ventilation_current_power_usage",
+        translation_key="power_usage",
         native_unit_of_measurement=UnitOfPower.WATT,
         ccb_sensor=SENSORS.get(SENSOR_POWER_USAGE),
         entity_registry_enabled_default=False,
@@ -311,7 +371,7 @@ SENSOR_TYPES = (
         key=SENSOR_POWER_USAGE_TOTAL,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        translation_key="ventilation_total_energy_usage",
+        translation_key="energy_total",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         ccb_sensor=SENSORS.get(SENSOR_POWER_USAGE_TOTAL),
         entity_registry_enabled_default=False,
@@ -322,7 +382,7 @@ SENSOR_TYPES = (
         key=SENSOR_PREHEATER_POWER,
         device_class=SensorDeviceClass.POWER,
         state_class=SensorStateClass.MEASUREMENT,
-        translation_key="preheater_current_power_usage",
+        translation_key="preheater_power_usage",
         native_unit_of_measurement=UnitOfPower.WATT,
         ccb_sensor=SENSORS.get(SENSOR_PREHEATER_POWER),
         entity_registry_enabled_default=False,
@@ -333,7 +393,7 @@ SENSOR_TYPES = (
         key=SENSOR_PREHEATER_POWER_TOTAL,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        translation_key="preheater_total_energy_usage",
+        translation_key="preheater_energy_total",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         ccb_sensor=SENSORS.get(SENSOR_PREHEATER_POWER_TOTAL),
         entity_registry_enabled_default=False,
@@ -385,11 +445,151 @@ SENSOR_TYPES = (
         throttle=True,
     ),
     ComfoconnectSensorEntityDescription(
-        key=SENSOR_AIRFLOW_CONSTRAINTS,
-        translation_key="airflow_constraint",
-        ccb_sensor=SENSORS.get(SENSOR_AIRFLOW_CONSTRAINTS),
+        key=SENSOR_OPERATING_MODE_2,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(ACTIVE_PRESETS.values()),
+        translation_key="active_preset",
+        ccb_sensor=SENSORS.get(SENSOR_OPERATING_MODE_2),
+        mapping=ACTIVE_PRESETS.get,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_DEVICE_STATE,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(DEVICE_STATES.values()),
+        translation_key="device_state",
+        ccb_sensor=SENSORS.get(SENSOR_DEVICE_STATE),
+        entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
-        mapping=lambda x: x[0] if x else "",
+        mapping=DEVICE_STATES.get,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_CHANGING_FILTERS,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(FILTER_STATES.values()),
+        translation_key="filter_state",
+        ccb_sensor=SENSORS.get(SENSOR_CHANGING_FILTERS),
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        mapping=FILTER_STATES.get,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_FAN_MODE_SUPPLY,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(SUPPLY_FAN_MODES.values()),
+        translation_key="supply_fan_mode",
+        ccb_sensor=SENSORS.get(SENSOR_FAN_MODE_SUPPLY),
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        mapping=SUPPLY_FAN_MODES.get,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_FAN_MODE_EXHAUST,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(EXHAUST_FAN_MODES.values()),
+        translation_key="exhaust_fan_mode",
+        ccb_sensor=SENSORS.get(SENSOR_FAN_MODE_EXHAUST),
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        mapping=EXHAUST_FAN_MODES.get,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_FROSTPROTECTION_UNBALANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        translation_key="frost_protection",
+        native_unit_of_measurement=PERCENTAGE,
+        ccb_sensor=SENSORS.get(SENSOR_FROSTPROTECTION_UNBALANCE),
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=33,
+        state_class=SensorStateClass.MEASUREMENT,
+        translation_key="schedule_step",
+        ccb_sensor=SENSOR_ACTIVE_SCHEDULE_ENTRY,
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_UNIT_AIRFLOW,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(AIRFLOW_UNIT_STATES.values()),
+        translation_key="airflow_unit",
+        ccb_sensor=SENSORS.get(SENSOR_UNIT_AIRFLOW),
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_UNIT_TEMPERATURE,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(TEMPERATURE_UNIT_STATES.values()),
+        translation_key="temperature_unit",
+        ccb_sensor=SENSORS.get(SENSOR_UNIT_TEMPERATURE),
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=256,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(USER_LEVELS.values()),
+        translation_key="user_level",
+        ccb_sensor=SENSOR_USER_LEVEL,
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        mapping=USER_LEVELS.get,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=257,
+        translation_key="commissioning_step",
+        ccb_sensor=SENSOR_COMMISSIONING_STEP,
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=219,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        translation_key="frost_preheater_power",
+        native_unit_of_measurement=UnitOfPower.WATT,
+        ccb_sensor=SENSOR_FROST_PREHEATER_POWER,
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_FAN_SPEED_MODE_MODULATED,
+        state_class=SensorStateClass.MEASUREMENT,
+        translation_key="modulated_fan_speed",
+        ccb_sensor=SENSORS.get(SENSOR_FAN_SPEED_MODE_MODULATED),
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=SENSOR_RF_PAIRING_MODE,
+        device_class=SensorDeviceClass.ENUM,
+        options=list(RF_PAIRING_STATES.values()),
+        translation_key="rf_pairing_mode",
+        ccb_sensor=SENSORS.get(SENSOR_RF_PAIRING_MODE),
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        mapping=RF_PAIRING_STATES.get,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=273,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        translation_key="room_temperature",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        ccb_sensor=SENSOR_ROOM_TEMPERATURE,
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    ComfoconnectSensorEntityDescription(
+        key=289,
+        device_class=SensorDeviceClass.HUMIDITY,
+        state_class=SensorStateClass.MEASUREMENT,
+        translation_key="room_humidity",
+        native_unit_of_measurement=PERCENTAGE,
+        ccb_sensor=SENSOR_ROOM_HUMIDITY,
+        entity_registry_enabled_default=False,
+        entity_category=EntityCategory.DIAGNOSTIC,
     ),
     ComfoconnectSensorEntityDescription(
         key=SENSOR_COMFOFOND_GHE_STATE,
@@ -434,7 +634,7 @@ SENSOR_TYPES = (
         key=SENSOR_POWER_USAGE_TOTAL_YEAR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        translation_key="ventilation_year_energy_usage",
+        translation_key="energy_year",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         ccb_sensor=SENSORS.get(SENSOR_POWER_USAGE_TOTAL_YEAR),
         entity_registry_enabled_default=False,
@@ -445,7 +645,7 @@ SENSOR_TYPES = (
         key=SENSOR_PREHEATER_POWER_TOTAL_YEAR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        translation_key="preheater_year_energy_usage",
+        translation_key="preheater_energy_year",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         ccb_sensor=SENSORS.get(SENSOR_PREHEATER_POWER_TOTAL_YEAR),
         entity_registry_enabled_default=False,
@@ -571,6 +771,8 @@ async def async_setup_entry(
         for node_id, sensor_id in find_co2_sensors(ccb)
         if node_id in ccb.node_devices
     ]
+    sensors.append(ComfoConnectFlowRestrictionSensor(ccb, config_entry))
+    sensors.append(ComfoConnectActivePresetEndSensor(ccb, config_entry))
 
     async_add_entities(sensors)
 
@@ -713,3 +915,89 @@ class ComfoConnectCO2Sensor(ComfoConnectSensor):
     def available(self) -> bool:
         """Available while the bridge has a session and the sensor is on the bus."""
         return super().available and self._ccb.is_on_bus(self._serial_number)
+
+
+class ComfoConnectFlowRestrictionSensor(ComfoConnectSensor):
+    """Why the unit doesn't run at the requested airflow, with every reason as an attribute."""
+
+    def __init__(self, ccb: ComfoConnectBridge, config_entry: ComfoConnectConfigEntry) -> None:
+        """Initialize the flow restriction sensor."""
+        super().__init__(
+            ccb,
+            config_entry,
+            ComfoconnectSensorEntityDescription(
+                key=SENSOR_AIRFLOW_CONSTRAINTS,
+                translation_key="flow_restriction",
+                ccb_sensor=SENSORS.get(SENSOR_AIRFLOW_CONSTRAINTS),
+                entity_category=EntityCategory.DIAGNOSTIC,
+            ),
+        )
+
+    @callback
+    def _handle_update(self, value):
+        """Show the first reason as the state, and all reasons as an attribute."""
+        reasons = value or []
+        self._attr_native_value = ", ".join(reasons) if reasons else "none"
+        self._attr_extra_state_attributes = {"reasons": reasons}
+        self.async_write_ha_state()
+
+
+class ComfoConnectActivePresetEndSensor(ComfoConnectEntity, SensorEntity):
+    """When the active preset or timer ends, read from the unit's schedule timer."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_translation_key = "active_preset_end"
+    _attr_should_poll = False
+
+    def __init__(self, ccb: ComfoConnectBridge, config_entry: ComfoConnectConfigEntry) -> None:
+        """Initialize the active preset end sensor."""
+        super().__init__(ccb)
+        self._attr_unique_id = f"{ccb.uuid}-active_preset_end"
+        self._active_preset: int | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the active preset and the running timers."""
+        await super().async_added_to_hass()
+        for sensor_id, handler in (
+            (SENSOR_OPERATING_MODE_2, self._handle_preset_update),
+            (SENSOR_PRESET_TIMERS, self._handle_timer_update),
+        ):
+            self.async_on_remove(
+                async_dispatcher_connect(
+                    self.hass,
+                    SIGNAL_COMFOCONNECT_UPDATE_RECEIVED.format(self._ccb.uuid, sensor_id),
+                    handler,
+                )
+            )
+            await self._ccb.register_sensor(SENSORS[sensor_id])
+
+        if (value := self._ccb.sensor_values.get(SENSOR_OPERATING_MODE_2)) is not None:
+            self._handle_preset_update(value)
+
+    @callback
+    def _handle_preset_update(self, value: int) -> None:
+        """Read the timer of a preset that has an end."""
+        self._active_preset = value
+        if value not in (1, 6, 11):
+            self._attr_native_value = None
+            self.async_write_ha_state()
+            return
+        self.hass.async_create_task(self._async_read_end(value))
+
+    @callback
+    def _handle_timer_update(self, _value: int) -> None:
+        """Read the end again when a running timer changes, e.g. when it is restarted."""
+        if self._active_preset in (1, 6, 11):
+            self.hass.async_create_task(self._async_read_end(self._active_preset))
+
+    async def _async_read_end(self, preset: int) -> None:
+        """Read the remaining time of the active preset's timer."""
+        try:
+            timer = await self._ccb.get_timer(SCHEDULE_PRESET, preset)
+        except AioComfoConnectError as err:
+            _LOGGER.debug("Could not read the end of active preset %s: %s", preset, err)
+            return
+        if self._active_preset != preset:
+            return
+        self._attr_native_value = dt_util.utcnow() + timedelta(seconds=timer.remaining) if timer.active and timer.remaining > 0 else None
+        self.async_write_ha_state()

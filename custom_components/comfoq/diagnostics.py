@@ -34,9 +34,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ComfoCo
     bridge = entry.runtime_data
     data = {
         "entry": entry.data,
+        "options": entry.options,
         "bridge": {
             "available": bridge.is_available,
             "connection_state": bridge.connection_state,
+            "airflow_unit": bridge.airflow_unit,
         },
         "nodes": [await _node_diagnostics(bridge, node) for node in bridge.nodes.values()],
         "sensors": {

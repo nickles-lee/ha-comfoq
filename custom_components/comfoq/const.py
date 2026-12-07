@@ -1,14 +1,28 @@
-"""Constants for the ComfoConnect integration."""
+"""Constants for the ComfoQ integration."""
 
 from aiocomfoconnect.const import ProductId
 
-DOMAIN = "comfoconnect"
+DOMAIN = "comfoq"
 
 CONF_LOCAL_UUID = "local_uuid"
 CONF_UUID = "uuid"
+CONF_MODEL_OVERRIDE = "model_override"
+
+CONF_ADAPTIVE_AIRFLOW = "adaptive_airflow"
+CONF_ADAPTIVE_SLOT = "adaptive_slot"
+CONF_ADAPTIVE_ORIGINAL = "adaptive_original"
+CONF_ADAPTIVE_KEEP_MANUAL = "adaptive_keep_manual"
+DEFAULT_ADAPTIVE_SLOT = "medium"
 
 SERVICE_START_BOOST = "start_boost"
+SERVICE_SET_AWAY = "set_away"
 ATTR_DURATION = "duration"
+ATTR_UNTIL = "until"
+ATTR_ENABLED = "enabled"
+
+# Bits of the running preset timers in SENSOR_PRESET_TIMERS.
+BOOST_TIMER_BIT = 1 << 6
+AWAY_TIMER_BIT = 1 << 11
 
 # The model of a node that doesn't tell its model itself, by product id, as the official app names it. The app calls
 # product 5 "ComfoConnect Gateway", but that is the ComfoConnect LAN C, and writes "ComfoConnect PRO" in capitals.

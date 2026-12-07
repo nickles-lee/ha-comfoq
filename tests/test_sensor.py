@@ -73,9 +73,9 @@ async def test_sensor_based_ventilation_state(hass: HomeAssistant, init_integrat
     assert hass.states.get("sensor.comfoairq_sensor_based_ventilation_state").state == expected
 
 
-async def setup_with_airflow_unit(hass: HomeAssistant, entry: MockConfigEntry, mock_comfoconnect: dict[str, MagicMock], airflow_unit) -> None:
+async def setup_with_airflow_unit(hass: HomeAssistant, entry: MockConfigEntry, mock_comfoq: dict[str, MagicMock], airflow_unit) -> None:
     """Set up the sensors with a unit that reports this airflow unit when it's registered, or none for None."""
-    register_sensor = mock_comfoconnect["register_sensor"].side_effect
+    register_sensor = mock_comfoq["register_sensor"].side_effect
 
     async def register_sensor_with_airflow_unit(bridge, sensor):
         if sensor.id != SENSOR_UNIT_AIRFLOW:
@@ -83,9 +83,9 @@ async def setup_with_airflow_unit(hass: HomeAssistant, entry: MockConfigEntry, m
         elif airflow_unit is not None:
             bridge._sensor_callback_fn(sensor, airflow_unit)
 
-    mock_comfoconnect["register_sensor"].side_effect = register_sensor_with_airflow_unit
+    mock_comfoq["register_sensor"].side_effect = register_sensor_with_airflow_unit
     entry.add_to_hass(hass)
-    with patch("custom_components.comfoconnect.PLATFORMS", [Platform.SENSOR]):
+    with patch("custom_components.comfoq.PLATFORMS", [Platform.SENSOR]):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
 
@@ -104,12 +104,12 @@ async def test_airflow_unit(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
     mock_config_entry: MockConfigEntry,
-    mock_comfoconnect: dict[str, MagicMock],
+    mock_comfoq: dict[str, MagicMock],
     airflow_unit: str,
     expected: str,
 ) -> None:
     """Test that the airflow sensors show the airflow in the airflow unit the unit reports, without converting it."""
-    await setup_with_airflow_unit(hass, mock_config_entry, mock_comfoconnect, airflow_unit)
+    await setup_with_airflow_unit(hass, mock_config_entry, mock_comfoq, airflow_unit)
     for entity_id, value in ((SUPPLY_AIRFLOW, "108"), (EXHAUST_AIRFLOW, "109")):
         state = hass.states.get(entity_id)
         assert (state.state, state.attributes["unit_of_measurement"]) == (value, expected)
@@ -126,10 +126,10 @@ async def test_airflow_unit(
 @pytest.mark.parametrize("airflow", [108, 0])
 @pytest.mark.usefixtures("entity_registry_enabled_by_default", "enable_custom_integrations")
 async def test_airflow_waits_for_its_unit(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_comfoconnect: dict[str, MagicMock], airflow: int
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_comfoq: dict[str, MagicMock], airflow: int
 ) -> None:
     """Test that an airflow is only shown once its unit is known, so it's never shown in the wrong unit, also a 0."""
-    await setup_with_airflow_unit(hass, mock_config_entry, mock_comfoconnect, None)
+    await setup_with_airflow_unit(hass, mock_config_entry, mock_comfoq, None)
     push_sensor(mock_config_entry, SENSOR_FAN_SUPPLY_FLOW, airflow)
     await hass.async_block_till_done()
     assert hass.states.get(SUPPLY_AIRFLOW).state == STATE_UNKNOWN

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from datetime import timedelta
 
 import voluptuous as vol
@@ -20,7 +22,7 @@ from aiocomfoconnect.sensors import SENSOR_CO2_1, SENSOR_CO2_8, Sensor
 from homeassistant.components import network
 from homeassistant.components.fan import DOMAIN as FAN_DOMAIN
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.const import CONF_HOST, EVENT_HOMEASSISTANT_STOP, Platform
+from homeassistant.const import CONF_HOST, EVENT_HOMEASSISTANT_STOP, Platform, UnitOfVolumeFlowRate
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
@@ -29,7 +31,20 @@ from homeassistant.helpers import service
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 
-from .const import ATTR_DURATION, CONF_LOCAL_UUID, CONF_UUID, DOMAIN, PRODUCT_MODELS, SERVICE_START_BOOST
+from .const import (
+    ATTR_DURATION,
+    ATTR_ENABLED,
+    ATTR_UNTIL,
+    CONF_LOCAL_UUID,
+    CONF_MODEL_OVERRIDE,
+    CONF_UUID,
+    DOMAIN,
+    PRODUCT_MODELS,
+    SERVICE_SET_AWAY,
+    SERVICE_START_BOOST,
+)
+from .flows import FLOW_PROPERTIES, FLOW_SLOTS, FlowState, flow_state
+from .properties import PROPERTY_AIRFLOW_UNIT
 
 PLATFORMS: list[Platform] = [
     Platform.FAN,
@@ -38,15 +53,17 @@ PLATFORMS: list[Platform] = [
     Platform.SELECT,
     Platform.NUMBER,
     Platform.BUTTON,
+    Platform.DATETIME,
 ]
 
 _LOGGER = logging.getLogger(__name__)
 
-SIGNAL_COMFOCONNECT_UPDATE_RECEIVED = "comfoconnect_update_{}_{}"
-SIGNAL_COMFOCONNECT_ALARM_RECEIVED = "comfoconnect_alarm_{}"
-SIGNAL_COMFOCONNECT_AVAILABILITY = "comfoconnect_availability_{}"
+SIGNAL_COMFOCONNECT_UPDATE_RECEIVED = "comfoq_update_{}_{}"
+SIGNAL_COMFOCONNECT_ALARM_RECEIVED = "comfoq_alarm_{}"
+SIGNAL_COMFOCONNECT_AVAILABILITY = "comfoq_availability_{}"
+SIGNAL_COMFOCONNECT_FLOWS_CHANGED = "comfoq_flows_{}"
 
-EVENT_COMFOCONNECT_ALARM = "comfoconnect_alarm"
+EVENT_COMFOCONNECT_ALARM = "comfoq_alarm"
 
 # The ComfoNet CO2 sensors in zone 1 report on SENSOR_CO2_1 to SENSOR_CO2_8, ordered by node id.
 CO2_SENSOR_IDS = range(SENSOR_CO2_1, SENSOR_CO2_8 + 1)
@@ -71,6 +88,22 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             ),
         },
         func="async_start_boost",
+    )
+
+    service.async_register_platform_entity_service(
+        hass,
+        DOMAIN,
+        SERVICE_SET_AWAY,
+        entity_domain="datetime",
+        schema={
+            vol.Optional(ATTR_UNTIL): cv.datetime,
+            vol.Optional(ATTR_DURATION): vol.All(
+                cv.time_period,
+                vol.Range(min=timedelta(seconds=1), max=MAX_TIMER_DURATION),
+            ),
+            vol.Optional(ATTR_ENABLED, default=True): cv.boolean,
+        },
+        func="async_set_away",
     )
 
     if DOMAIN in config:
@@ -164,6 +197,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComfoConnectConfigEntry)
     # A failed read must not leave a reconnecting session behind the failed entry.
     try:
         unit_info = await bridge.get_node_info()
+        bridge.unit_model = unit_info.model
+        try:
+            airflow_unit = await bridge.get_property(PROPERTY_AIRFLOW_UNIT)
+            bridge.airflow_unit = UnitOfVolumeFlowRate.LITERS_PER_SECOND if airflow_unit == 2 else UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR
+        except AioComfoConnectError as err:
+            _LOGGER.debug("Could not read the airflow unit, using m³/h: %s", err)
     except AioComfoConnectError as err:
         await bridge.disconnect()
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="device_info_failed") from err
@@ -183,6 +222,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComfoConnectConfigEntry)
     except BaseException:
         await bridge.disconnect()
         raise
+
+    # Some units report a model of another variant, e.g. a Q450 that reports a Q600 main board. Let the user override it.
+    model_override = entry.options.get(CONF_MODEL_OVERRIDE, "").strip()
+    if bridge.device_id is not None:
+        dr.async_get(hass).async_update_device(bridge.device_id, model=model_override or unit_info.model)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -236,6 +280,12 @@ class ComfoConnectBridge(ComfoConnect):
         self.node_devices: dict[int, tuple[Node, str, str | None]] = {}
         self.add_node_devices = False
         self.is_available = True
+        # The unit's own model, before an override; and the airflow unit its flow presets are in.
+        self.unit_model: str | None = None
+        self.airflow_unit = UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR
+        self._flow_state: FlowState | None = None
+        self._flow_state_time = 0.0
+        self._flow_lock = asyncio.Lock()
 
     async def async_add_node_device(self, node: Node, info: NodeInfo | None = None) -> None:
         """Add the device of a node, with what it tells about itself, and link it to the bridge."""
@@ -299,11 +349,36 @@ class ComfoConnectBridge(ComfoConnect):
         # The bridge announces every node again in a new session; the device of one we know stays as it is.
         known = self.node_devices.get(node.node_id)
         if known is None or known[0] != node:
-            self.entry.async_create_background_task(self.hass, self.async_add_node_device(node), f"comfoconnect add node {node.node_id}")
+            self.entry.async_create_background_task(self.hass, self.async_add_node_device(node), f"comfoq add node {node.node_id}")
 
     def is_on_bus(self, serial_number: str) -> bool:
         """Return whether the node with this serial number is on the bus in this session."""
         return any(serial == serial_number and node_id in self.nodes for node_id, (_node, _device_id, serial) in self.node_devices.items())
+
+    async def async_get_flow_state(self, *, refresh: bool = False) -> FlowState:
+        """Return the four airflow presets and their ordering limits, from a short cache unless refreshed."""
+        now = time.monotonic()
+        if not refresh and self._flow_state is not None and now - self._flow_state_time < 2:
+            return self._flow_state
+
+        async with self._flow_lock:
+            now = time.monotonic()
+            if not refresh and self._flow_state is not None and now - self._flow_state_time < 2:
+                return self._flow_state
+
+            values = await self.get_properties([FLOW_PROPERTIES[slot] for slot in FLOW_SLOTS])
+            away = await self.get_property_constraints(FLOW_PROPERTIES["away"])
+            high = await self.get_property_constraints(FLOW_PROPERTIES["high"])
+            state = flow_state(dict(zip(FLOW_SLOTS, values, strict=True)), away.minimum, high.maximum, away.step)
+            self._flow_state = state
+            self._flow_state_time = time.monotonic()
+            return state
+
+    @callback
+    def invalidate_flow_state(self) -> None:
+        """Forget the cached flow state, and let the flow entities read the new limits."""
+        self._flow_state = None
+        async_dispatcher_send(self.hass, SIGNAL_COMFOCONNECT_FLOWS_CHANGED.format(self.uuid))
 
     @callback
     def connection_state_callback(self, state: str) -> None:

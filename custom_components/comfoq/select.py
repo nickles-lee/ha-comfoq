@@ -46,7 +46,7 @@ from . import (
     ComfoConnectBridge,
     ComfoConnectConfigEntry,
 )
-from .const import DOMAIN
+from .const import AWAY_TIMER_BIT, BOOST_TIMER_BIT, DOMAIN
 from .entity import ComfoConnectEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -83,10 +83,6 @@ TIMEOUT_OPTIONS = ("10", "20", "30", "40", "50", "60")
 TIMER_OPTIONS = (TIMER_OFF, TIMER_ACTIVE, *TIMEOUT_OPTIONS)
 # Away also offers 2, 8 and 24 hours, and 7 and 14 days.
 AWAY_OPTIONS = (*TIMER_OPTIONS, "120", "480", "1440", "10080", "20160")
-
-# Bits of the running timers in SENSOR_PRESET_TIMERS.
-BOOST_TIMER_BIT = 1 << 6
-AWAY_TIMER_BIT = 1 << 11
 
 
 def _timer_option(active: bool) -> str:
@@ -176,7 +172,6 @@ SELECT_TYPES = (
     ComfoconnectSelectEntityDescription(
         key="balance_mode",
         translation_key="balance_mode",
-        entity_registry_enabled_default=False,
         update_interval=SETTING_UPDATE_INTERVAL,
         entity_category=EntityCategory.CONFIG,
         get_value_fn=lambda ccb: cast(Coroutine, ccb.get_balance_mode()),
@@ -208,7 +203,6 @@ SELECT_TYPES = (
     ComfoconnectSelectEntityDescription(
         key="temperature_profile_mode",
         translation_key="temperature_profile_mode",
-        entity_registry_enabled_default=False,
         update_interval=SETTING_UPDATE_INTERVAL,
         entity_category=EntityCategory.CONFIG,
         get_value_fn=_get_temperature_profile_mode,
@@ -242,8 +236,8 @@ SELECT_TYPES = (
         sensor_value_fn=lambda value: _timer_option(bool(value & BOOST_TIMER_BIT)),
     ),
     ComfoconnectSelectEntityDescription(
-        key="away_timeout",
-        translation_key="away_timeout",
+        key="away_quick_timer",
+        translation_key="away_quick_timer",
         get_value_fn=_get_away_option,
         set_value_fn=_set_away_option,
         options=list(AWAY_OPTIONS),
@@ -263,7 +257,6 @@ SELECT_TYPES = (
     ComfoconnectSelectEntityDescription(
         key="sensor_ventmode_temperature_passive",
         translation_key="sensor_ventmode_temperature_passive",
-        entity_registry_enabled_default=False,
         update_interval=SETTING_UPDATE_INTERVAL,
         entity_category=EntityCategory.CONFIG,
         get_value_fn=lambda ccb: cast(Coroutine, ccb.get_property(PROPERTY_SENSOR_VENTILATION_TEMP_PASSIVE)),
@@ -277,7 +270,6 @@ SELECT_TYPES = (
     ComfoconnectSelectEntityDescription(
         key="sensor_ventmode_humidity_comfort",
         translation_key="sensor_ventmode_humidity_comfort",
-        entity_registry_enabled_default=False,
         update_interval=SETTING_UPDATE_INTERVAL,
         entity_category=EntityCategory.CONFIG,
         get_value_fn=lambda ccb: cast(Coroutine, ccb.get_property(PROPERTY_SENSOR_VENTILATION_HUMIDITY_COMFORT)),
@@ -291,7 +283,6 @@ SELECT_TYPES = (
     ComfoconnectSelectEntityDescription(
         key="sensor_ventmode_humidity_protection",
         translation_key="sensor_ventmode_humidity_protection",
-        entity_registry_enabled_default=False,
         update_interval=SETTING_UPDATE_INTERVAL,
         entity_category=EntityCategory.CONFIG,
         get_value_fn=lambda ccb: cast(Coroutine, ccb.get_property(PROPERTY_SENSOR_VENTILATION_HUMIDITY_PROTECTION)),

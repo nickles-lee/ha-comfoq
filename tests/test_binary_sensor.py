@@ -2,8 +2,8 @@
 
 import pytest
 from aiocomfoconnect.sensors import SENSOR_SEASON_COOLING_ACTIVE
-from custom_components.comfoconnect import EVENT_COMFOCONNECT_ALARM
-from custom_components.comfoconnect.const import DOMAIN
+from custom_components.comfoq import EVENT_COMFOCONNECT_ALARM
+from custom_components.comfoq.const import DOMAIN
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr

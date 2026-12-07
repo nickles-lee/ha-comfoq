@@ -12,13 +12,24 @@ from aiocomfoconnect import Bridge
 from aiocomfoconnect.exceptions import AioComfoConnectError, ComfoConnectNotAllowed
 from homeassistant import config_entries
 from homeassistant.components import network
-from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.config_entries import ConfigFlowResult, OptionsFlowWithReload
 from homeassistant.const import CONF_HOST, CONF_PIN
 from homeassistant.helpers.selector import SelectOptionDict, SelectSelector, SelectSelectorConfig, SelectSelectorMode
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util.uuid import random_uuid_hex
 
-from .const import CONF_LOCAL_UUID, CONF_UUID, DOMAIN
+from .const import (
+    CONF_ADAPTIVE_AIRFLOW,
+    CONF_ADAPTIVE_KEEP_MANUAL,
+    CONF_ADAPTIVE_ORIGINAL,
+    CONF_ADAPTIVE_SLOT,
+    CONF_LOCAL_UUID,
+    CONF_MODEL_OVERRIDE,
+    CONF_UUID,
+    DEFAULT_ADAPTIVE_SLOT,
+    DOMAIN,
+)
+from .flows import ADAPTIVE_SLOTS, FLOW_PROPERTIES
 
 DEFAULT_PIN = "0000"
 COMFOCONNECT_MANUAL_BRIDGE_ID = "manual"
@@ -29,6 +40,11 @@ class ComfoConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a ComfoConnect config flow."""
 
     VERSION = 1
+
+    @staticmethod
+    def async_get_options_flow(config_entry: config_entries.ConfigEntry) -> OptionsFlowWithReload:
+        """Return the options flow."""
+        return ComfoConnectOptionsFlow()
 
     def __init__(self) -> None:
         """Initialize the ComfoConnect config flow."""
@@ -206,6 +222,89 @@ class ComfoConnectConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         vol.Coerce(int),
                         vol.Range(min=0, max=9999, msg="A PIN must be between 0000 and 9999"),
                     )
+                }
+            ),
+        )
+
+
+class ComfoConnectOptionsFlow(OptionsFlowWithReload):
+    """Configure the unit model and the optional adaptive airflow mode."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Show the options, and apply them when submitted."""
+        errors: dict[str, str] = {}
+        options = self.config_entry.options
+        bridge = self.config_entry.runtime_data
+
+        if user_input is not None:
+            enabled = user_input[CONF_ADAPTIVE_AIRFLOW]
+            slot = user_input[CONF_ADAPTIVE_SLOT]
+            keep_manual = user_input[CONF_ADAPTIVE_KEEP_MANUAL]
+            model_override = user_input.get(CONF_MODEL_OVERRIDE, "").strip()
+
+            current_enabled = options.get(CONF_ADAPTIVE_AIRFLOW, False)
+            current_slot = options.get(CONF_ADAPTIVE_SLOT, DEFAULT_ADAPTIVE_SLOT)
+            original = options.get(CONF_ADAPTIVE_ORIGINAL)
+
+            try:
+                if enabled and not current_enabled:
+                    # Remember the commissioned value so it can be restored when the mode is turned off.
+                    constraints = await bridge.get_property_constraints(FLOW_PROPERTIES[slot])
+                    original = int(constraints.value)
+                elif enabled and current_enabled and slot != current_slot:
+                    # Restore the old slot, and remember the value of the new one before writing it.
+                    if original is not None:
+                        await bridge.set_property(FLOW_PROPERTIES[current_slot], int(original))
+                    constraints = await bridge.get_property_constraints(FLOW_PROPERTIES[slot])
+                    original = int(constraints.value)
+                elif not enabled and current_enabled:
+                    if original is not None:
+                        await bridge.set_property(FLOW_PROPERTIES[current_slot], int(original))
+                    original = None
+                elif enabled and current_enabled:
+                    # Keep the stored original value when only the slot details or the model change.
+                    pass
+                else:
+                    original = None
+            except AioComfoConnectError as err:
+                errors["base"] = "cannot_connect"
+                _LOGGER.warning("Could not change the adaptive airflow setting: %s", err)
+            except Exception:
+                _LOGGER.exception("Unexpected error while changing the adaptive airflow setting")
+                errors["base"] = "unknown"
+
+            if not errors:
+                new_options = {
+                    **options,
+                    CONF_ADAPTIVE_AIRFLOW: enabled,
+                    CONF_ADAPTIVE_SLOT: slot,
+                    CONF_ADAPTIVE_KEEP_MANUAL: keep_manual,
+                }
+                if model_override:
+                    new_options[CONF_MODEL_OVERRIDE] = model_override
+                else:
+                    new_options.pop(CONF_MODEL_OVERRIDE, None)
+                if enabled and original is not None:
+                    new_options[CONF_ADAPTIVE_ORIGINAL] = original
+                else:
+                    new_options.pop(CONF_ADAPTIVE_ORIGINAL, None)
+                return self.async_create_entry(title="", data=new_options)
+
+        return self.async_show_form(
+            step_id="init",
+            errors=errors,
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_MODEL_OVERRIDE, default=options.get(CONF_MODEL_OVERRIDE, "")): str,
+                    vol.Optional(CONF_ADAPTIVE_AIRFLOW, default=options.get(CONF_ADAPTIVE_AIRFLOW, False)): bool,
+                    vol.Optional(CONF_ADAPTIVE_SLOT, default=options.get(CONF_ADAPTIVE_SLOT, DEFAULT_ADAPTIVE_SLOT)): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[SelectOptionDict(value=slot, label=slot) for slot in ADAPTIVE_SLOTS],
+                            mode=SelectSelectorMode.DROPDOWN,
+                            translation_key="adaptive_slot",
+                        )
+                    ),
+                    vol.Optional(CONF_ADAPTIVE_KEEP_MANUAL, default=options.get(CONF_ADAPTIVE_KEEP_MANUAL, True)): bool,
                 }
             ),
         )
