@@ -21,7 +21,9 @@ from homeassistant.util.uuid import random_uuid_hex
 from .const import (
     CONF_ADAPTIVE_AIRFLOW,
     CONF_ADAPTIVE_KEEP_MANUAL,
+    CONF_ADAPTIVE_LAST,
     CONF_ADAPTIVE_ORIGINAL,
+    CONF_ADAPTIVE_ORIGINAL_UNIT,
     CONF_ADAPTIVE_SLOT,
     CONF_LOCAL_UUID,
     CONF_MODEL_OVERRIDE,
@@ -234,9 +236,11 @@ class ComfoConnectOptionsFlow(OptionsFlowWithReload):
         """Show the options, and apply them when submitted."""
         errors: dict[str, str] = {}
         options = self.config_entry.options
-        bridge = self.config_entry.runtime_data
+        bridge = getattr(self.config_entry, "runtime_data", None)
+        if bridge is None:
+            errors["base"] = "cannot_connect"
 
-        if user_input is not None:
+        if user_input is not None and not errors:
             enabled = user_input[CONF_ADAPTIVE_AIRFLOW]
             slot = user_input[CONF_ADAPTIVE_SLOT]
             keep_manual = user_input[CONF_ADAPTIVE_KEEP_MANUAL]
@@ -244,55 +248,115 @@ class ComfoConnectOptionsFlow(OptionsFlowWithReload):
 
             current_enabled = options.get(CONF_ADAPTIVE_AIRFLOW, False)
             current_slot = options.get(CONF_ADAPTIVE_SLOT, DEFAULT_ADAPTIVE_SLOT)
-            original = options.get(CONF_ADAPTIVE_ORIGINAL)
+            current_original = options.get(CONF_ADAPTIVE_ORIGINAL)
+            current_original_unit = options.get(CONF_ADAPTIVE_ORIGINAL_UNIT)
+            current_last = options.get(CONF_ADAPTIVE_LAST)
+            original = current_original
+            original_unit = current_original_unit
 
             if slot not in ADAPTIVE_SLOTS:
                 errors["base"] = "invalid_adaptive_slot"
 
             if not errors:
-                try:
-                    if enabled and not current_enabled:
-                        # Remember the commissioned value so it can be restored when the mode is turned off.
-                        constraints = await bridge.get_property_constraints(FLOW_PROPERTIES[slot])
-                        original = int(constraints.value)
-                    elif enabled and current_enabled and slot != current_slot:
-                        # Restore the old slot, and remember the value of the new one before writing it.
-                        if original is not None:
-                            await bridge.set_property(FLOW_PROPERTIES[current_slot], int(original))
-                        constraints = await bridge.get_property_constraints(FLOW_PROPERTIES[slot])
-                        original = int(constraints.value)
-                    elif not enabled and current_enabled:
-                        if original is not None:
-                            await bridge.set_property(FLOW_PROPERTIES[current_slot], int(original))
-                        original = None
-                    elif enabled and current_enabled:
-                        # Keep the stored original value when only the slot details or the model change.
-                        pass
-                    else:
-                        original = None
-                except AioComfoConnectError as err:
-                    errors["base"] = "cannot_connect"
-                    _LOGGER.warning("Could not change the adaptive airflow setting: %s", err)
-                except Exception:
-                    _LOGGER.exception("Unexpected error while changing the adaptive airflow setting")
-                    errors["base"] = "unknown"
+                success = False
+                async with bridge.command_lock:
+                    bridge.adaptive_transition = True
+                    try:
+                        # Read everything before writing: the new baseline must be captured before the old slot is
+                        # restored, and a restore must be checked against the limits the unit has now.
+                        state = await bridge.async_get_flow_state(refresh=True)
 
-            if not errors:
-                new_options = {
-                    **options,
-                    CONF_ADAPTIVE_AIRFLOW: enabled,
-                    CONF_ADAPTIVE_SLOT: slot,
-                    CONF_ADAPTIVE_KEEP_MANUAL: keep_manual,
-                }
-                if model_override:
-                    new_options[CONF_MODEL_OVERRIDE] = model_override
-                else:
-                    new_options.pop(CONF_MODEL_OVERRIDE, None)
-                if enabled and original is not None:
-                    new_options[CONF_ADAPTIVE_ORIGINAL] = original
-                else:
-                    new_options.pop(CONF_ADAPTIVE_ORIGINAL, None)
-                return self.async_create_entry(title="", data=new_options)
+                        if enabled and not current_enabled:
+                            if bridge.airflow_unit_code is None:
+                                errors["base"] = "airflow_unit_unknown"
+                            else:
+                                original = state.values[slot]
+                                original_unit = bridge.airflow_unit_code
+                        elif enabled and current_enabled and slot != current_slot:
+                            if bridge.airflow_unit_code is None:
+                                errors["base"] = "airflow_unit_unknown"
+                            elif current_original_unit is not None and current_original_unit != bridge.airflow_unit_code:
+                                errors["base"] = "unit_changed"
+                            elif current_original is not None:
+                                low, high = state.limits[current_slot]
+                                if not low <= current_original <= high:
+                                    errors["base"] = "restore_conflict"
+                                elif (
+                                    current_last is not None
+                                    and state.values[current_slot] != current_last
+                                    and state.values[current_slot] != current_original
+                                ):
+                                    errors["base"] = "external_change"
+                                else:
+                                    await bridge.set_property(FLOW_PROPERTIES[current_slot], int(current_original))
+                                    check = await bridge.get_property_constraints(FLOW_PROPERTIES[current_slot])
+                                    if int(check.value) != int(current_original):
+                                        errors["base"] = "restore_failed"
+                            if not errors:
+                                original = state.values[slot]
+                                original_unit = bridge.airflow_unit_code
+                        elif not enabled and current_enabled:
+                            if bridge.airflow_unit_code is None:
+                                errors["base"] = "airflow_unit_unknown"
+                            elif current_original_unit is not None and current_original_unit != bridge.airflow_unit_code:
+                                errors["base"] = "unit_changed"
+                            elif current_original is not None:
+                                low, high = state.limits[current_slot]
+                                if not low <= current_original <= high:
+                                    errors["base"] = "restore_conflict"
+                                elif (
+                                    current_last is not None
+                                    and state.values[current_slot] != current_last
+                                    and state.values[current_slot] != current_original
+                                ):
+                                    errors["base"] = "external_change"
+                                else:
+                                    await bridge.set_property(FLOW_PROPERTIES[current_slot], int(current_original))
+                                    check = await bridge.get_property_constraints(FLOW_PROPERTIES[current_slot])
+                                    if int(check.value) != int(current_original):
+                                        errors["base"] = "restore_failed"
+                            if not errors:
+                                original = None
+                                original_unit = None
+                        elif enabled and current_enabled:
+                            # Keep the baseline when only the model or the manual-mode option changes.
+                            pass
+                        else:
+                            original = None
+                            original_unit = None
+                        success = not errors
+                    except (AioComfoConnectError, ValueError) as err:
+                        errors["base"] = "cannot_connect"
+                        _LOGGER.warning("Could not change the adaptive airflow setting: %s", err)
+                    except Exception:
+                        _LOGGER.exception("Unexpected error while changing the adaptive airflow setting")
+                        errors["base"] = "unknown"
+                    finally:
+                        if not success:
+                            bridge.adaptive_transition = False
+
+                if success:
+                    new_options = {
+                        **options,
+                        CONF_ADAPTIVE_AIRFLOW: enabled,
+                        CONF_ADAPTIVE_SLOT: slot,
+                        CONF_ADAPTIVE_KEEP_MANUAL: keep_manual,
+                    }
+                    if model_override:
+                        new_options[CONF_MODEL_OVERRIDE] = model_override
+                    else:
+                        new_options.pop(CONF_MODEL_OVERRIDE, None)
+                    if enabled and original is not None:
+                        new_options[CONF_ADAPTIVE_ORIGINAL] = original
+                    else:
+                        new_options.pop(CONF_ADAPTIVE_ORIGINAL, None)
+                    if enabled and original_unit is not None:
+                        new_options[CONF_ADAPTIVE_ORIGINAL_UNIT] = original_unit
+                    else:
+                        new_options.pop(CONF_ADAPTIVE_ORIGINAL_UNIT, None)
+                    if not enabled or not current_enabled or slot != current_slot:
+                        new_options.pop(CONF_ADAPTIVE_LAST, None)
+                    return self.async_create_entry(title="", data=new_options)
 
         return self.async_show_form(
             step_id="init",

@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/nickles-lee/ha-comfoq/issues",
   "loggers": ["aiocomfoconnect"],
   "requirements": ["aiocomfoconnect==0.4.7"],
-  "version": "0.1.1"
+  "version": "0.1.2"
 }

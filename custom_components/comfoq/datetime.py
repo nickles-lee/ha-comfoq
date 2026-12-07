@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+import struct
+from datetime import UTC, datetime, timedelta
 
 from aiocomfoconnect.const import SCHEDULE_PRESET, TIMER_AWAY
 from aiocomfoconnect.exceptions import AioComfoConnectError
@@ -67,6 +68,16 @@ class ComfoConnectAwayUntil(ComfoConnectEntity, DateTimeEntity):
         """Read the end of the away timer again."""
         self.async_schedule_update_ha_state(True)
 
+    @callback
+    def _handle_availability(self, available: bool) -> None:
+        """Drop the old end while the bridge reconnects, and read it again when it is back."""
+        if not available:
+            self._attr_available = False
+            self._attr_native_value = None
+            self.async_write_ha_state()
+        else:
+            self.async_schedule_update_ha_state(True)
+
     async def async_update(self) -> None:
         """Read the away timer and show when it ends, if it has an end."""
         if not self._ccb.is_available:
@@ -74,8 +85,9 @@ class ComfoConnectAwayUntil(ComfoConnectEntity, DateTimeEntity):
             return
         try:
             timer = await self._ccb.get_timer(SCHEDULE_PRESET, TIMER_AWAY)
-        except AioComfoConnectError as err:
+        except (AioComfoConnectError, ValueError, struct.error) as err:
             self._attr_available = False
+            self._attr_native_value = None
             _LOGGER.warning("Could not update %s: %s", self.entity_id, err)
             return
         self._attr_native_value = dt_util.utcnow() + timedelta(seconds=timer.remaining) if timer.active and timer.remaining > 0 else None
@@ -87,8 +99,12 @@ class ComfoConnectAwayUntil(ComfoConnectEntity, DateTimeEntity):
             await self._async_cancel_away()
             return
 
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+        timezone = value.tzinfo or dt_util.DEFAULT_TIME_ZONE
+        wall_time = value.replace(tzinfo=None)
+        round_trip = wall_time.replace(tzinfo=timezone).astimezone(UTC).astimezone(timezone)
+        if round_trip.replace(tzinfo=None) != wall_time:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="away_until_invalid")
+        value = wall_time.replace(tzinfo=timezone)
         remaining = int((value - dt_util.utcnow()).total_seconds())
         if remaining <= 0:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="away_until_in_past")
@@ -96,7 +112,8 @@ class ComfoConnectAwayUntil(ComfoConnectEntity, DateTimeEntity):
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="away_until_too_far")
 
         try:
-            await self._ccb.set_away(True, remaining)
+            async with self._ccb.command_lock:
+                await self._ccb.set_away(True, remaining)
         except AioComfoConnectError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}
@@ -119,7 +136,8 @@ class ComfoConnectAwayUntil(ComfoConnectEntity, DateTimeEntity):
             return
         if duration is not None:
             try:
-                await self._ccb.set_away(True, int(duration.total_seconds()))
+                async with self._ccb.command_lock:
+                    await self._ccb.set_away(True, int(duration.total_seconds()))
             except AioComfoConnectError as err:
                 raise HomeAssistantError(
                     translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}
@@ -131,7 +149,8 @@ class ComfoConnectAwayUntil(ComfoConnectEntity, DateTimeEntity):
     async def _async_cancel_away(self) -> None:
         """Cancel away mode and show that it has no end."""
         try:
-            await self._ccb.set_away(False)
+            async with self._ccb.command_lock:
+                await self._ccb.set_away(False)
         except AioComfoConnectError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}

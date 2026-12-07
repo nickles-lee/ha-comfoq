@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.2
+
+- Validate every airflow preset against its own live limits and neighbours.
+- Serialise Home Assistant writes and recheck Away before activating adaptive airflow.
+- Refuse to restore an adaptive baseline that no longer fits the current limits or airflow unit, or was changed outside Home Assistant.
+- Track the airflow unit, retry failed sensor subscriptions and clean up setup failures.
+- Refresh the active preset end, validate DST gaps and harden numeric/status handling.
+- Add no-write setup, restore-conflict, unit-change, external-change, partial-failure and DST tests.
+
 ## 0.1.1
 
 - Fix the manifest, license and brand images for HACS and hassfest.

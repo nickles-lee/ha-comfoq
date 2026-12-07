@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from unittest.mock import ANY
+from zoneinfo import ZoneInfo
 
 import pytest
 from aiocomfoconnect.comfoconnect import TimerEntry
@@ -108,4 +109,16 @@ async def test_set_value_too_far_is_refused(hass: HomeAssistant, mock_comfoq: di
         await entity.async_set_value(dt_util.utcnow() + timedelta(days=365 * 100))
 
     assert failure.value.translation_key == "away_until_too_far"
+    mock_comfoq["set_away"].assert_not_awaited()
+
+
+async def test_set_value_in_a_dst_gap_is_refused(hass: HomeAssistant, mock_comfoq: dict, init_integration: MockConfigEntry) -> None:
+    """Test that a nonexistent local time at the spring-forward change is refused."""
+    entity = hass.data["entity_components"]["datetime"].get_entity(ENTITY_ID)
+    value = datetime(2026, 3, 29, 2, 30, tzinfo=ZoneInfo("Europe/Amsterdam"))
+
+    with pytest.raises(HomeAssistantError) as failure:
+        await entity.async_set_value(value)
+
+    assert failure.value.translation_key == "away_until_invalid"
     mock_comfoq["set_away"].assert_not_awaited()

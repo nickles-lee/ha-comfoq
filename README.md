@@ -78,6 +78,7 @@ The RMOT thresholds and the profile temperatures are config entities. The profil
 - `button.comfoairq_cancel_away` stops Away.
 - `binary_sensor.comfoairq_away_active` reports whether Away is active.
 - The `comfoq.set_away` action takes `until` or `duration`, and `enabled: false` to cancel.
+- A nonexistent local time at the spring-forward change is rejected. An ambiguous time at the autumn change uses the offset Home Assistant supplies.
 
 ```yaml
 action: comfoq.set_away
@@ -140,7 +141,7 @@ To use the full commissioned range, widen the anchors first:
 
 Use the four installer flow numbers for this.
 
-When the option is turned off, the integration writes the original slot value back. It does **not** restore it when Home Assistant stops or restarts: the unit keeps the last commanded value. The README and the options flow warn about this, and about the persistent writes to the unit's configuration memory. Do not change the adaptive value more often than necessary.
+When the option is turned off, the integration writes the original slot value back only if that value still fits the current preset limits and the unit still uses the same airflow unit. If it does not, the options flow refuses to restore and asks you to correct it manually; it never overwrites a newer commissioning change. It does **not** restore when Home Assistant stops or restarts: the unit keeps the last commanded value. The options flow warns about the persistent writes to the unit's configuration memory. Do not change the adaptive value more often than necessary.
 
 ## Unit status sensors
 
@@ -154,7 +155,7 @@ The app's **STATUS** menu is covered by:
 | Scheduler | `sensor.comfoairq_active_preset`, `sensor.comfoairq_active_preset_end`, `sensor.comfoairq_schedule_step` |
 | Temp. and humidity | Inside/outside/supply/exhaust temperature and humidity |
 | Bypass state | `sensor.comfoairq_bypass_state` |
-| Frost protection | `sensor.comfoairq_frost_protection` and `binary_sensor.comfoairq_frost_protection_active` |
+| Frost protection | `sensor.comfoairq_frost_protection` and `binary_sensor.comfoairq_frost_protection_unbalance_active` |
 | Frost preheater | `sensor.comfoairq_preheater_power_usage` and `sensor.comfoairq_frost_preheater_power` |
 | Analog input | `sensor.comfoairq_analog_input_1…4` |
 | Subsoil heat exchanger | `sensor.comfoairq_comfofond_*` |
@@ -189,6 +190,12 @@ Some units report a different model than the installed unit, for example a Q450 
 - **Adaptive airflow unavailable**: Away mode is active. Cancel Away first.
 - **Unknown values**: the unit does not report that value, or the property is not supported by its firmware.
 - **Model shows Q600 instead of Q450**: set the model override in the options.
+
+## Known limitations
+
+- CO2 sensor PDO indices are assigned when the integration starts. After adding or removing a CO2 sensor, reload the integration so the remaining sensors keep their readings.
+- Home Assistant serialises its own writes, but the official app can still change Away or a preset at the same time. The integration rechecks Away before activating an adaptive airflow and refuses to overwrite a preset it no longer recognises.
+- The unit's own schedule can override a temporary speed change in Auto mode. Adaptive airflow switches to Manual by default so its value sticks.
 
 ## Credits
 

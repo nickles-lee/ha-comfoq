@@ -4,7 +4,7 @@
       "invalid_pin": "Invalid PIN",
       "invalid_host": "Could not find a ComfoConnect bridge at this address",
       "cannot_connect": "Could not connect to the bridge. Check that it is on and reachable, and that the official app isn't using it.",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "Unknown error"
     },
     "step": {
       "user": {
@@ -19,7 +19,7 @@
       },
       "manual": {
         "data": {
-          "host": "[%key:common::config_flow::data::host%]"
+          "host": "Host"
         },
         "data_description": {
           "host": "The hostname or IP address of the bridge."
@@ -46,10 +46,10 @@
       "default": "Some sensors are not enabled by default. You can enable them in the entity registry after the integration configuration."
     },
     "abort": {
-      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
+      "reauth_successful": "Re-authentication successful",
       "cannot_connect": "Could not connect to the bridge. Check that it is on and reachable, and that the official app isn't using it.",
-      "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "already_configured": "Already configured",
+      "unknown": "Unknown error"
     }
   },
   "entity": {
@@ -76,7 +76,7 @@
         "name": "Flow restriction active"
       },
       "frost_protection_active": {
-        "name": "Frost protection active"
+        "name": "Frost protection unbalance active"
       },
       "away_active": {
         "name": "Away active"
@@ -585,6 +585,39 @@
     },
     "away_until_too_far": {
       "message": "Away mode cannot end more than 68 years in the future."
+    },
+    "value_out_of_range": {
+      "message": "The value for {entity} must be between {min} and {max}."
+    },
+    "invalid_value": {
+      "message": "The value for {entity} must be a finite number."
+    },
+    "airflow_unit_unknown": {
+      "message": "The unit's airflow unit is unknown or unsupported; airflow writes are disabled."
+    },
+    "adaptive_disabled": {
+      "message": "Adaptive airflow is not enabled for this entity."
+    },
+    "adaptive_partial_away": {
+      "message": "The airflow preset was written, but away mode started before it could be activated."
+    },
+    "adaptive_partial_failed": {
+      "message": "The airflow preset was written, but activating it failed: {error}"
+    },
+    "away_until_invalid": {
+      "message": "That local time does not exist because of a daylight-saving change."
+    },
+    "unit_changed": {
+      "message": "The unit's airflow unit changed; restore the airflow manually before disabling adaptive airflow."
+    },
+    "restore_conflict": {
+      "message": "The original airflow no longer fits the current preset limits; restore it manually before disabling adaptive airflow."
+    },
+    "restore_failed": {
+      "message": "The unit did not confirm the original airflow; it was not restored."
+    },
+    "external_change": {
+      "message": "The preset was changed outside Home Assistant; restore it manually before disabling adaptive airflow."
     }
   },
   "options": {
@@ -608,8 +641,13 @@
     },
     "error": {
       "cannot_connect": "Could not reach the unit to read or restore the airflow preset.",
-      "unknown": "[%key:common::config_flow::error::unknown%]",
-      "invalid_adaptive_slot": "Choose Low or Medium. High is reserved for the unit's own protections."
+      "unknown": "Unknown error",
+      "invalid_adaptive_slot": "Choose Low or Medium. High is reserved for the unit's own protections.",
+      "airflow_unit_unknown": "The unit's airflow unit is unknown or unsupported.",
+      "unit_changed": "The unit's airflow unit changed; restore the airflow manually first.",
+      "restore_conflict": "The original airflow no longer fits the current preset limits; restore it manually first.",
+      "restore_failed": "The unit did not confirm the restored airflow.",
+      "external_change": "The preset was changed outside Home Assistant; restore it manually before disabling adaptive airflow."
     }
   }
 }

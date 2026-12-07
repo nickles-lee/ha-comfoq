@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass
 
 from aiocomfoconnect.const import VentilationMode
@@ -33,6 +34,7 @@ from . import (
 from .const import (
     CONF_ADAPTIVE_AIRFLOW,
     CONF_ADAPTIVE_KEEP_MANUAL,
+    CONF_ADAPTIVE_LAST,
     CONF_ADAPTIVE_ORIGINAL,
     CONF_ADAPTIVE_SLOT,
     DEFAULT_ADAPTIVE_SLOT,
@@ -198,13 +200,39 @@ class ComfoConnectNumber(ComfoConnectEntity, NumberEntity):
         self._attr_available = self._ccb.is_available
 
     async def async_set_native_value(self, value: float) -> None:
-        """Write the value, then read back what the unit reports."""
-        try:
-            await self._ccb.set_property(self.entity_description.property, value)
-        except AioComfoConnectError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}
-            ) from err
+        """Write the value, after checking it against the unit's current limits."""
+        if not math.isfinite(value):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_value", translation_placeholders={"entity": self.name})
+
+        async with self._ccb.command_lock:
+            try:
+                constraints = await self._ccb.get_property_constraints(self.entity_description.property)
+            except (AioComfoConnectError, ValueError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="set_failed",
+                    translation_placeholders={"entity": self.name, "error": str(err)},
+                ) from err
+
+            target = value
+            if target < constraints.minimum or target > constraints.maximum:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="value_out_of_range",
+                    translation_placeholders={
+                        "entity": self.name,
+                        "min": str(constraints.minimum),
+                        "max": str(constraints.maximum),
+                    },
+                )
+            try:
+                await self._ccb.set_property(self.entity_description.property, target)
+            except AioComfoConnectError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="set_failed",
+                    translation_placeholders={"entity": self.name, "error": str(err)},
+                ) from err
         self.async_schedule_update_ha_state(True)
 
 
@@ -216,12 +244,20 @@ class ComfoConnectFlowNumber(ComfoConnectNumber):
     def __init__(self, ccb: ComfoConnectBridge, description: ComfoConnectFlowNumberEntityDescription) -> None:
         """Initialize the flow number with the unit's airflow unit."""
         super().__init__(ccb, description)
-        self._attr_native_unit_of_measurement = str(ccb.airflow_unit)
+        self._set_unit()
 
     @property
     def slot(self) -> str:
         """Return the preset this number sets."""
         return self.entity_description.slot
+
+    def _set_unit(self) -> None:
+        """Show the airflow unit the unit is set to, and drop a cached unit when it changed."""
+        unit = self._ccb.airflow_unit
+        unit_str = str(unit) if unit is not None else None
+        if getattr(self, "_attr_native_unit_of_measurement", None) != unit_str:
+            self._attr_native_unit_of_measurement = unit_str
+            self.__dict__.pop("native_unit_of_measurement", None)
 
     async def async_added_to_hass(self) -> None:
         """Also refresh when another preset changes the limits of this one."""
@@ -241,7 +277,7 @@ class ComfoConnectFlowNumber(ComfoConnectNumber):
 
     async def async_update(self) -> None:
         """Read the four presets and this one's ordering limits."""
-        if not self._ccb.is_available:
+        if not self._ccb.is_available or self._ccb.airflow_unit is None:
             self._attr_available = False
             return
         try:
@@ -254,35 +290,46 @@ class ComfoConnectFlowNumber(ComfoConnectNumber):
         self._attr_native_value = state.values[self.slot]
         self._attr_native_min_value = low
         self._attr_native_max_value = high
-        self._attr_native_step = state.step
-        self._attr_native_unit_of_measurement = str(self._ccb.airflow_unit)
+        self._attr_native_step = state.steps[self.slot]
+        self._set_unit()
         self._attr_available = self._ccb.is_available
 
     async def async_set_native_value(self, value: float) -> None:
         """Write the preset, within the limits that keep the presets in order."""
-        try:
-            state = await self._ccb.async_get_flow_state(refresh=True)
-        except (AioComfoConnectError, ValueError) as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}
-            ) from err
+        if not math.isfinite(value):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_value", translation_placeholders={"entity": self.name})
+        if self._ccb.airflow_unit is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="airflow_unit_unknown")
 
-        low, high = state.limits[self.slot]
-        target = round(value / state.step) * state.step
-        if target < low or target > high:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="flow_out_of_range",
-                translation_placeholders={"entity": self.name, "min": str(low), "max": str(high)},
-            )
+        async with self._ccb.command_lock:
+            try:
+                state = await self._ccb.async_get_flow_state(refresh=True)
+            except (AioComfoConnectError, ValueError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="set_failed",
+                    translation_placeholders={"entity": self.name, "error": str(err)},
+                ) from err
 
-        try:
-            await self._ccb.set_property(FLOW_PROPERTIES[self.slot], int(target))
-        except AioComfoConnectError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}
-            ) from err
-        self._ccb.invalidate_flow_state()
+            low, high = state.limits[self.slot]
+            step = state.steps[self.slot]
+            target = round(value / step) * step
+            if target < low or target > high:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="flow_out_of_range",
+                    translation_placeholders={"entity": self.name, "min": str(low), "max": str(high)},
+                )
+
+            try:
+                await self._ccb.set_property(FLOW_PROPERTIES[self.slot], int(target))
+            except AioComfoConnectError as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="set_failed",
+                    translation_placeholders={"entity": self.name, "error": str(err)},
+                ) from err
+            self._ccb.invalidate_flow_state()
         self.async_schedule_update_ha_state(True)
 
 
@@ -299,8 +346,25 @@ class ComfoConnectAdaptiveAirflowNumber(ComfoConnectEntity, NumberEntity):
         self._entry = entry
         self._slot = slot
         self._attr_unique_id = f"{ccb.uuid}-adaptive_airflow"
-        self._attr_native_unit_of_measurement = str(ccb.airflow_unit)
+        self._attr_native_unit_of_measurement = str(ccb.airflow_unit) if ccb.airflow_unit is not None else None
         self._attr_available = False
+
+    def _set_unit(self) -> None:
+        """Show the airflow unit the unit is set to, and drop a cached unit when it changed."""
+        unit = self._ccb.airflow_unit
+        unit_str = str(unit) if unit is not None else None
+        if getattr(self, "_attr_native_unit_of_measurement", None) != unit_str:
+            self._attr_native_unit_of_measurement = unit_str
+            self.__dict__.pop("native_unit_of_measurement", None)
+
+    @callback
+    def _handle_availability(self, available: bool) -> None:
+        """Re-read away and the slot before showing the control again."""
+        if not available:
+            self._attr_available = False
+            self.async_write_ha_state()
+        else:
+            self.async_schedule_update_ha_state(True)
 
     async def async_added_to_hass(self) -> None:
         """Refresh when the away timer starts or ends, and when another preset changes the limits."""
@@ -328,7 +392,7 @@ class ComfoConnectAdaptiveAirflowNumber(ComfoConnectEntity, NumberEntity):
 
     async def async_update(self) -> None:
         """Read the slot value, its limits, and whether away mode currently blocks direct control."""
-        if not self._ccb.is_available:
+        if not self._ccb.is_available or self._ccb.airflow_unit is None:
             self._attr_available = False
             return
         try:
@@ -342,8 +406,8 @@ class ComfoConnectAdaptiveAirflowNumber(ComfoConnectEntity, NumberEntity):
         self._attr_native_value = state.values[self._slot]
         self._attr_native_min_value = low
         self._attr_native_max_value = high
-        self._attr_native_step = state.step
-        self._attr_native_unit_of_measurement = str(self._ccb.airflow_unit)
+        self._attr_native_step = state.steps[self._slot]
+        self._set_unit()
         self._attr_extra_state_attributes = {
             "slot": self._slot,
             "original_value": self._entry.options.get(CONF_ADAPTIVE_ORIGINAL),
@@ -351,34 +415,69 @@ class ComfoConnectAdaptiveAirflowNumber(ComfoConnectEntity, NumberEntity):
         }
         self._attr_available = self._ccb.is_available and not away
 
+    def _is_retired(self) -> bool:
+        """Return whether this entity is no longer the current adaptive control."""
+        return (
+            self._ccb.adaptive_transition
+            or self._entry.runtime_data is not self._ccb
+            or not self._entry.options.get(CONF_ADAPTIVE_AIRFLOW, False)
+            or self._entry.options.get(CONF_ADAPTIVE_SLOT, DEFAULT_ADAPTIVE_SLOT) != self._slot
+        )
+
     async def async_set_native_value(self, value: float) -> None:
         """Write the slot, then activate it, optionally in manual mode so it is not a temporary override."""
-        try:
-            if await self._ccb.get_away():
-                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="adaptive_away_active")
-            state = await self._ccb.async_get_flow_state(refresh=True)
-        except AioComfoConnectError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}
-            ) from err
+        if not math.isfinite(value):
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="invalid_value", translation_placeholders={"entity": self.name})
+        if self._is_retired():
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="adaptive_disabled")
+        if self._ccb.airflow_unit is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="airflow_unit_unknown")
 
-        low, high = state.limits[self._slot]
-        target = round(value / state.step) * state.step
-        if target < low or target > high:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="flow_out_of_range",
-                translation_placeholders={"entity": self.name, "min": str(low), "max": str(high)},
-            )
+        wrote = False
+        async with self._ccb.command_lock:
+            try:
+                if await self._ccb.get_away():
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="adaptive_away_active")
+                state = await self._ccb.async_get_flow_state(refresh=True)
+            except (AioComfoConnectError, ValueError) as err:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="set_failed",
+                    translation_placeholders={"entity": self.name, "error": str(err)},
+                ) from err
 
-        try:
-            await self._ccb.set_property(FLOW_PROPERTIES[self._slot], int(target))
-            if self._entry.options.get(CONF_ADAPTIVE_KEEP_MANUAL, True):
-                await self._ccb.set_mode(VentilationMode.MANUAL)
-            await self._ccb.set_speed(FLOW_SPEEDS[self._slot])
-        except AioComfoConnectError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="set_failed", translation_placeholders={"entity": self.name, "error": str(err)}
-            ) from err
-        self._ccb.invalidate_flow_state()
+            low, high = state.limits[self._slot]
+            step = state.steps[self._slot]
+            target = round(value / step) * step
+            if target < low or target > high:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="flow_out_of_range",
+                    translation_placeholders={"entity": self.name, "min": str(low), "max": str(high)},
+                )
+
+            try:
+                await self._ccb.set_property(FLOW_PROPERTIES[self._slot], int(target))
+                wrote = True
+                if self._entry.options.get(CONF_ADAPTIVE_KEEP_MANUAL, True):
+                    await self._ccb.set_mode(VentilationMode.MANUAL)
+                # Away can be started by the official app between our check and the activation; it wins.
+                if await self._ccb.get_away():
+                    self._ccb.invalidate_flow_state()
+                    self.async_schedule_update_ha_state(True)
+                    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="adaptive_partial_away")
+                await self._ccb.set_speed(FLOW_SPEEDS[self._slot])
+                self.hass.config_entries.async_update_entry(
+                    self._entry,
+                    options={**self._entry.options, CONF_ADAPTIVE_LAST: int(target)},
+                )
+            except AioComfoConnectError as err:
+                self._ccb.invalidate_flow_state()
+                self.async_schedule_update_ha_state(True)
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="adaptive_partial_failed" if wrote else "set_failed",
+                    translation_placeholders={"entity": self.name, "error": str(err)},
+                ) from err
+            self._ccb.invalidate_flow_state()
         self.async_schedule_update_ha_state(True)

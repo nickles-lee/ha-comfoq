@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 
 from aiocomfoconnect.const import SCHEDULE_PRESET, PdoType
-from aiocomfoconnect.exceptions import AioComfoConnectError
 from aiocomfoconnect.sensors import (
     SENSOR_AIRFLOW_CONSTRAINTS,
     SENSOR_ANALOG_INPUT_1,
@@ -91,6 +91,7 @@ from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 from . import (
@@ -516,6 +517,7 @@ SENSOR_TYPES = (
         ccb_sensor=SENSORS.get(SENSOR_UNIT_AIRFLOW),
         entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
+        mapping=lambda value: value if value in AIRFLOW_UNIT_STATES.values() else None,
     ),
     ComfoconnectSensorEntityDescription(
         key=SENSOR_UNIT_TEMPERATURE,
@@ -525,6 +527,7 @@ SENSOR_TYPES = (
         ccb_sensor=SENSORS.get(SENSOR_UNIT_TEMPERATURE),
         entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
+        mapping=lambda value: value if value in TEMPERATURE_UNIT_STATES.values() else None,
     ),
     ComfoconnectSensorEntityDescription(
         key=256,
@@ -939,7 +942,8 @@ class ComfoConnectFlowRestrictionSensor(ComfoConnectSensor):
         reasons = value or []
         if isinstance(reasons, str):
             reasons = [reasons]
-        self._attr_native_value = ", ".join(reasons) if reasons else "none"
+        state = ", ".join(reasons)
+        self._attr_native_value = state[:255] if state else "none"
         self._attr_extra_state_attributes = {"reasons": reasons}
         self.async_write_ha_state()
 
@@ -956,6 +960,8 @@ class ComfoConnectActivePresetEndSensor(ComfoConnectEntity, SensorEntity):
         super().__init__(ccb)
         self._attr_unique_id = f"{ccb.uuid}-active_preset_end"
         self._active_preset: int | None = None
+        self._read_generation = 0
+        self._task: asyncio.Task | None = None
 
     async def async_added_to_hass(self) -> None:
         """Follow the active preset and the running timers."""
@@ -976,32 +982,57 @@ class ComfoConnectActivePresetEndSensor(ComfoConnectEntity, SensorEntity):
         if (value := self._ccb.sensor_values.get(SENSOR_OPERATING_MODE_2)) is not None:
             self._handle_preset_update(value)
 
+        # A timer restarted with the same bitmask does not change the pushed PDO, so refresh while one runs.
+        self.async_on_remove(async_track_time_interval(self.hass, self._periodic_refresh, timedelta(seconds=60)))
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Cancel a read that is still in flight."""
+        if self._task is not None:
+            self._task.cancel()
+            self._task = None
+
     @callback
     def _handle_preset_update(self, value: int) -> None:
         """Read the timer of a preset that has an end."""
         self._active_preset = value
+        self._read_generation += 1
         if value not in (1, 6, 11):
             self._attr_native_value = None
             self.async_write_ha_state()
             return
-        self.hass.async_create_task(self._async_read_end(value))
+        self._start_read(value)
 
     @callback
     def _handle_timer_update(self, _value: int) -> None:
         """Read the end again when a running timer changes, e.g. when it is restarted."""
         if self._active_preset in (1, 6, 11):
-            self.hass.async_create_task(self._async_read_end(self._active_preset))
+            self._read_generation += 1
+            self._start_read(self._active_preset)
 
-    async def _async_read_end(self, preset: int) -> None:
+    @callback
+    def _periodic_refresh(self, _now) -> None:
+        """Refresh a running timed preset, which the unit does not always push again."""
+        if self._active_preset in (1, 6, 11):
+            self._start_read(self._active_preset)
+
+    def _start_read(self, preset: int) -> None:
+        """Start one read, cancelling the previous one and fencing its result."""
+        generation = self._read_generation
+        if self._task is not None:
+            self._task.cancel()
+        self._task = self.hass.async_create_task(self._async_read_end(preset, generation))
+
+    async def _async_read_end(self, preset: int, generation: int) -> None:
         """Read the remaining time of the active preset's timer."""
         try:
             timer = await self._ccb.get_timer(SCHEDULE_PRESET, preset)
-        except AioComfoConnectError as err:
+        except Exception as err:  # noqa: BLE001 - a malformed reply must not leave a stale timestamp
             _LOGGER.debug("Could not read the end of active preset %s: %s", preset, err)
-            self._attr_native_value = None
-            self.async_write_ha_state()
+            if generation == self._read_generation and self._active_preset == preset:
+                self._attr_native_value = None
+                self.async_write_ha_state()
             return
-        if self._active_preset != preset:
+        if generation != self._read_generation or self._active_preset != preset:
             return
         self._attr_native_value = dt_util.utcnow() + timedelta(seconds=timer.remaining) if timer.active and timer.remaining > 0 else None
         self.async_write_ha_state()

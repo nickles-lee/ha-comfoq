@@ -80,12 +80,9 @@ CONFIG_SCHEMA = vol.Schema(
         vol.Optional(DOMAIN): vol.Schema(
             {
                 vol.Required(CONF_HOST): cv.string,
-                vol.Optional("name"): cv.string,
                 vol.Optional("token"): cv.string,
-                vol.Optional("user_agent"): cv.string,
-                vol.Optional("pin"): cv.positive_int,
             },
-            extra=vol.ALLOW_EXTRA,
+            extra=vol.PREVENT_EXTRA,
         )
     },
     extra=vol.ALLOW_EXTRA,
@@ -218,9 +215,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComfoConnectConfigEntry)
         bridge.unit_model = unit_info.model
         try:
             airflow_unit = await bridge.get_property(PROPERTY_AIRFLOW_UNIT)
-            bridge.airflow_unit = UnitOfVolumeFlowRate.LITERS_PER_SECOND if airflow_unit == 2 else UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR
+            if airflow_unit in (2, 3):
+                bridge.airflow_unit_code = airflow_unit
+                bridge.airflow_unit = UnitOfVolumeFlowRate.LITERS_PER_SECOND if airflow_unit == 2 else UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR
+            else:
+                bridge.airflow_unit_code = None
+                bridge.airflow_unit = None
+                _LOGGER.warning("The unit reports an unsupported airflow unit %s; airflow writes are disabled", airflow_unit)
         except (AioComfoConnectError, ValueError) as err:
-            _LOGGER.debug("Could not read the airflow unit, using m³/h: %s", err)
+            bridge.airflow_unit_code = None
+            bridge.airflow_unit = None
+            _LOGGER.warning("Could not read the airflow unit; airflow writes are disabled: %s", err)
     except AioComfoConnectError as err:
         await bridge.disconnect()
         raise ConfigEntryNotReady(translation_domain=DOMAIN, translation_key="device_info_failed") from err
@@ -246,7 +251,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ComfoConnectConfigEntry)
     if bridge.device_id is not None:
         dr.async_get(hass).async_update_device(bridge.device_id, model=model_override or unit_info.model)
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    try:
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    except BaseException:
+        await bridge.disconnect()
+        raise
 
     # Disconnect when shutting down
     async def disconnect_bridge(event):
@@ -300,10 +309,18 @@ class ComfoConnectBridge(ComfoConnect):
         self.is_available = True
         # The unit's own model, before an override; and the airflow unit its flow presets are in.
         self.unit_model: str | None = None
-        self.airflow_unit = UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR
+        self.airflow_unit_code: int | None = None
+        self.airflow_unit: UnitOfVolumeFlowRate | None = None
         self._flow_state: FlowState | None = None
         self._flow_state_time = 0.0
         self._flow_lock = asyncio.Lock()
+        self._flow_generation = 0
+        # Serialises Home Assistant's writes across platforms, so a preset, mode and away timer cannot interleave.
+        self.command_lock = asyncio.Lock()
+        # Set while the options flow changes the adaptive slot; an old adaptive entity must not write meanwhile.
+        self.adaptive_transition = False
+        # Sensors whose subscription failed, retried when the bridge has a session again.
+        self._pending_sensors: dict[int, Sensor] = {}
 
     async def async_add_node_device(self, node: Node, info: NodeInfo | None = None) -> None:
         """Add the device of a node, with what it tells about itself, and link it to the bridge."""
@@ -312,6 +329,9 @@ class ComfoConnectBridge(ComfoConnect):
                 info = await self.get_node_info(node.node_id)
             except AioComfoConnectError as err:
                 _LOGGER.debug("Could not read the device info of node %s: %s", node.node_id, err)
+        # The node can leave the bus, or its id be reused, while its info is being read.
+        if node.is_offline or node.node_id not in self.nodes:
+            return
         fields = node_device_info(node, info)
         if fields is None:
             _LOGGER.debug("Not adding a device for node %s with unknown product id %s", node.node_id, node.product_id)
@@ -336,6 +356,9 @@ class ComfoConnectBridge(ComfoConnect):
         self.node_devices[node.node_id] = (node, device.id, serial)
         if node.node_id == self.ventilation_node_id:
             self.device_id = device.id
+            model_override = self.entry.options.get(CONF_MODEL_OVERRIDE, "").strip()
+            if model_override:
+                dr.async_get(self.hass).async_update_device(device.id, model=model_override)
         self._async_link_node_devices()
         # The entities of a node that's back on the bus are available again, now that we know its device.
         async_dispatcher_send(self.hass, SIGNAL_COMFOCONNECT_AVAILABILITY.format(self.uuid), self.is_available)
@@ -384,26 +407,63 @@ class ComfoConnectBridge(ComfoConnect):
             if not refresh and self._flow_state is not None and now - self._flow_state_time < 2:
                 return self._flow_state
 
-            values = await self.get_properties([FLOW_PROPERTIES[slot] for slot in FLOW_SLOTS])
-            away = await self.get_property_constraints(FLOW_PROPERTIES["away"])
-            high = await self.get_property_constraints(FLOW_PROPERTIES["high"])
-            state = flow_state(dict(zip(FLOW_SLOTS, values, strict=True)), away.minimum, high.maximum, away.step)
+            generation = self._flow_generation
+            constraints = {slot: await self.get_property_constraints(FLOW_PROPERTIES[slot]) for slot in FLOW_SLOTS}
+            airflow_unit = await self.get_property(PROPERTY_AIRFLOW_UNIT)
+            if generation != self._flow_generation:
+                raise ValueError("The bridge session changed while reading the flow presets")
+
+            self.airflow_unit_code = airflow_unit if airflow_unit in (2, 3) else None
+            self.airflow_unit = (
+                UnitOfVolumeFlowRate.LITERS_PER_SECOND
+                if airflow_unit == 2
+                else UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR
+                if airflow_unit == 3
+                else None
+            )
+            state = flow_state(constraints)
             self._flow_state = state
             self._flow_state_time = time.monotonic()
             return state
 
     @callback
     def invalidate_flow_state(self) -> None:
-        """Forget the cached flow state, and let the flow entities read the new limits."""
+        """Forget the cached flow state, and discard a read that was already in flight."""
+        self._flow_generation += 1
         self._flow_state = None
         async_dispatcher_send(self.hass, SIGNAL_COMFOCONNECT_FLOWS_CHANGED.format(self.uuid))
 
     @callback
     def connection_state_callback(self, state: str) -> None:
         """Follow the session the library keeps up, and ask to register again when the bridge refuses it."""
+        if state != ConnectionState.CONNECTED:
+            self._flow_generation += 1
+            self._flow_state = None
         self.set_available(state == ConnectionState.CONNECTED)
+        if state == ConnectionState.CONNECTED and self._pending_sensors:
+            self.entry.async_create_background_task(self.hass, self._async_register_pending_sensors(), "comfoq register pending sensors")
         if state == ConnectionState.NOT_ALLOWED:
             self.entry.async_start_reauth(self.hass)
+
+    async def register_sensor(self, sensor: Sensor) -> None:
+        """Register a sensor, and remember it when the bridge can't accept it yet."""
+        try:
+            await super().register_sensor(sensor)
+        except AioComfoConnectError as err:
+            _LOGGER.debug("Could not register sensor %s, retrying on the next session: %s", sensor.id, err)
+            self._pending_sensors[sensor.id] = sensor
+        else:
+            self._pending_sensors.pop(sensor.id, None)
+
+    async def _async_register_pending_sensors(self) -> None:
+        """Register the sensors that failed while the bridge was unavailable."""
+        for sensor in list(self._pending_sensors.values()):
+            try:
+                await super().register_sensor(sensor)
+            except AioComfoConnectError as err:
+                _LOGGER.debug("Could not register sensor %s again: %s", sensor.id, err)
+            else:
+                self._pending_sensors.pop(sensor.id, None)
 
     @callback
     def set_available(self, available: bool) -> None:

@@ -11,6 +11,8 @@ CONF_MODEL_OVERRIDE = "model_override"
 CONF_ADAPTIVE_AIRFLOW = "adaptive_airflow"
 CONF_ADAPTIVE_SLOT = "adaptive_slot"
 CONF_ADAPTIVE_ORIGINAL = "adaptive_original"
+CONF_ADAPTIVE_ORIGINAL_UNIT = "adaptive_original_unit"
+CONF_ADAPTIVE_LAST = "adaptive_last"
 CONF_ADAPTIVE_KEEP_MANUAL = "adaptive_keep_manual"
 DEFAULT_ADAPTIVE_SLOT = "medium"
 

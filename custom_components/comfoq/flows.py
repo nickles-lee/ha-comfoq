@@ -11,6 +11,7 @@ from aiocomfoconnect.properties import (
     PROPERTY_FLOW_LOW,
     PROPERTY_FLOW_MEDIUM,
     Property,
+    PropertyConstraints,
 )
 
 FLOW_SLOTS = ("away", "low", "medium", "high")
@@ -33,27 +34,54 @@ FLOW_SPEEDS: dict[str, str] = {
 # Away is the away mode. Repurposing either would break those functions.
 ADAPTIVE_SLOTS = ("low", "medium")
 
+FLOW_NEIGHBOURS = {
+    "away": (None, "low"),
+    "low": ("away", "medium"),
+    "medium": ("low", "high"),
+    "high": ("medium", None),
+}
+
 
 @dataclass(frozen=True)
 class FlowState:
-    """The four flow values, and the limits each may be set to without breaking their order."""
+    """The four flow values, the limits each may be set to, and the unit's step for each."""
 
     values: dict[str, int]
     limits: dict[str, tuple[int, int]]
-    step: int
+    steps: dict[str, int]
 
 
-def flow_state(values: dict[str, int], minimum: int, maximum: int, step: int) -> FlowState:
-    """Return the flow values and the limits that keep Away <= Low <= Medium <= High."""
-    clamped = {slot: max(minimum, min(maximum, values[slot])) for slot in FLOW_SLOTS}
-    limits = {
-        "away": (minimum, clamped["low"]),
-        "low": (clamped["away"], clamped["medium"]),
-        "medium": (clamped["low"], clamped["high"]),
-        "high": (clamped["medium"], maximum),
-    }
-    # A unit that reports values out of order leaves no room for one of them; fall back to the full range for that slot.
-    for slot, (low, high) in limits.items():
+def flow_state(constraints: dict[str, PropertyConstraints]) -> FlowState:
+    """
+    Return the flow values and the limits that keep Away <= Low <= Medium <= High.
+
+    The unit reports a range for each preset, but the ranges of the neighbours are authoritative too. A value that
+    violates either range makes the whole state unusable: it is better to disable the controls than to write a value
+    the unit will reject or that breaks its commissioning order.
+    """
+    values: dict[str, int] = {}
+    steps: dict[str, int] = {}
+    for slot in FLOW_SLOTS:
+        constraint = constraints[slot]
+        if constraint.step <= 0:
+            raise ValueError(f"Invalid step for {slot}: {constraint.step}")
+        values[slot] = int(constraint.value)
+        steps[slot] = int(constraint.step)
+
+    limits: dict[str, tuple[int, int]] = {}
+    for slot in FLOW_SLOTS:
+        previous, following = FLOW_NEIGHBOURS[slot]
+        constraint = constraints[slot]
+        low = int(constraint.minimum)
+        high = int(constraint.maximum)
+        if previous is not None:
+            low = max(low, values[previous])
+        if following is not None:
+            high = min(high, values[following])
         if low > high:
-            limits[slot] = (minimum, maximum)
-    return FlowState(values=clamped, limits=limits, step=max(1, step))
+            raise ValueError(f"No valid range for {slot}: {low}..{high}")
+        if not low <= values[slot] <= high:
+            raise ValueError(f"The unit reports {slot}={values[slot]} outside {low}..{high}")
+        limits[slot] = (low, high)
+
+    return FlowState(values=values, limits=limits, steps=steps)

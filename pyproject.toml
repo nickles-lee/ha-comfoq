@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "ha-comfoq"
-version = "0.1.1"
+version = "0.1.2"
 description = "Home Assistant integration for Zehnder ComfoAir Q ventilation units"
 authors = ["nickles-lee", "Michaël Arnauts <michael.arnauts@gmail.com>"]
 readme = "README.md"

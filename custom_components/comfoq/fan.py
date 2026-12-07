@@ -157,7 +157,8 @@ class ComfoConnectFan(ComfoConnectEntity, FanEntity):
             speed = percentage_to_ordered_list_item(FAN_SPEEDS, percentage)
 
         try:
-            await self._ccb.set_speed(speed)
+            async with self._ccb.command_lock:
+                await self._ccb.set_speed(speed)
         except AioComfoConnectError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="set_speed_failed", translation_placeholders={"error": str(err)}
@@ -167,7 +168,8 @@ class ComfoConnectFan(ComfoConnectEntity, FanEntity):
         """Start boost mode for the given duration."""
         _LOGGER.debug("Starting boost for %s", duration)
         try:
-            await self._ccb.set_boost(True, int(duration.total_seconds()))
+            async with self._ccb.command_lock:
+                await self._ccb.set_boost(True, int(duration.total_seconds()))
         except AioComfoConnectError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="start_boost_failed", translation_placeholders={"error": str(err)}
@@ -177,7 +179,8 @@ class ComfoConnectFan(ComfoConnectEntity, FanEntity):
         """Set new preset mode; Home Assistant already rejected one that isn't in preset_modes."""
         _LOGGER.debug("Changing preset mode to %s", preset_mode)
         try:
-            await self._ccb.set_mode(preset_mode)
+            async with self._ccb.command_lock:
+                await self._ccb.set_mode(preset_mode)
         except AioComfoConnectError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="set_preset_mode_failed", translation_placeholders={"error": str(err)}

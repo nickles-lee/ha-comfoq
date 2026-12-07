@@ -88,7 +88,8 @@ class ComfoConnectButton(ComfoConnectEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Press the button."""
         try:
-            await self.entity_description.press_fn(self._ccb, self._attr_unique_id)
+            async with self._ccb.command_lock:
+                await self.entity_description.press_fn(self._ccb, self._attr_unique_id)
         except AioComfoConnectError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="press_failed", translation_placeholders={"entity": self.name, "error": str(err)}

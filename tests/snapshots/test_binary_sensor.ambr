@@ -303,7 +303,7 @@
     'state': 'on',
   })
 # ---
-# name: test_entities[binary_sensor.comfoairq_frost_protection_active-entry]
+# name: test_entities[binary_sensor.comfoairq_frost_protection_unbalance_active-entry]
   EntityRegistryEntrySnapshot({
     'aliases': list([
       None,
@@ -317,7 +317,7 @@
     'disabled_by': None,
     'domain': 'binary_sensor',
     'entity_category': <EntityCategory.DIAGNOSTIC: 'diagnostic'>,
-    'entity_id': 'binary_sensor.comfoairq_frost_protection_active',
+    'entity_id': 'binary_sensor.comfoairq_frost_protection_unbalance_active',
     'has_entity_name': True,
     'hidden_by': None,
     'icon': None,
@@ -325,12 +325,12 @@
     'labels': set({
     }),
     'name': None,
-    'object_id_base': 'Frost protection active',
+    'object_id_base': 'Frost protection unbalance active',
     'options': dict({
     }),
     'original_device_class': None,
     'original_icon': None,
-    'original_name': 'Frost protection active',
+    'original_name': 'Frost protection unbalance active',
     'platform': 'comfoq',
     'previous_unique_id': None,
     'suggested_object_id': None,
@@ -340,13 +340,13 @@
     'unit_of_measurement': None,
   })
 # ---
-# name: test_entities[binary_sensor.comfoairq_frost_protection_active-state]
+# name: test_entities[binary_sensor.comfoairq_frost_protection_unbalance_active-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
-      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'ComfoAirQ Frost protection active',
+      <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'ComfoAirQ Frost protection unbalance active',
     }),
     'context': <ANY>,
-    'entity_id': 'binary_sensor.comfoairq_frost_protection_active',
+    'entity_id': 'binary_sensor.comfoairq_frost_protection_unbalance_active',
     'last_changed': <ANY>,
     'last_reported': <ANY>,
     'last_updated': <ANY>,

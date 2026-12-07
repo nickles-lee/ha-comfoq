@@ -5,25 +5,33 @@ from __future__ import annotations
 from unittest.mock import ANY, MagicMock
 
 import pytest
+from aiocomfoconnect.exceptions import AioComfoConnectTimeout
 from aiocomfoconnect.properties import (
+    PROPERTY_FLOW_AWAY,
+    PROPERTY_FLOW_HIGH,
     PROPERTY_FLOW_LOW,
     PROPERTY_FLOW_MEDIUM,
+    PropertyConstraints,
 )
 from custom_components.comfoq.const import (
     CONF_ADAPTIVE_AIRFLOW,
     CONF_ADAPTIVE_KEEP_MANUAL,
+    CONF_ADAPTIVE_LAST,
     CONF_ADAPTIVE_ORIGINAL,
+    CONF_ADAPTIVE_ORIGINAL_UNIT,
     CONF_ADAPTIVE_SLOT,
     CONF_MODEL_OVERRIDE,
     DOMAIN,
 )
-from custom_components.comfoq.properties import PROPERTY_UNBALANCE
+from custom_components.comfoq.properties import PROPERTY_AIRFLOW_UNIT, PROPERTY_UNBALANCE
 from homeassistant.components.number import ATTR_VALUE, SERVICE_SET_VALUE
 from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN
 from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from tests.conftest import BRIDGE_UUID
 
@@ -222,7 +230,6 @@ async def test_adaptive_set_value(hass: HomeAssistant, mock_comfoq: dict[str, Ma
 
 async def test_adaptive_requires_away_to_be_off(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], mock_config_entry: MockConfigEntry) -> None:
     """Test that adaptive airflow refuses to run while away mode is active."""
-    from homeassistant.exceptions import HomeAssistantError
 
     mock_config_entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
@@ -277,7 +284,7 @@ async def test_flow_restriction_shows_every_reason(hass: HomeAssistant, init_int
 
 async def test_active_preset_end(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
     """Test that the active preset end reads the timer of the preset the unit pushes."""
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
     from aiocomfoconnect.comfoconnect import TimerEntry
     from aiocomfoconnect.sensors import SENSOR_OPERATING_MODE_2
@@ -290,8 +297,205 @@ async def test_active_preset_end(hass: HomeAssistant, mock_comfoq: dict[str, Mag
 
     state = hass.states.get("sensor.comfoairq_active_preset_end")
     assert state.state not in ("unknown", "unavailable")
-    assert datetime.fromisoformat(state.state).year >= 2026
+    end = datetime.fromisoformat(state.state)
+    assert abs((end - (dt_util.utcnow() + timedelta(seconds=900))).total_seconds()) < 10
 
     push_sensor(init_integration, SENSOR_OPERATING_MODE_2, 255)
     await hass.async_block_till_done()
     assert hass.states.get("sensor.comfoairq_active_preset_end").state == "unknown"
+
+
+async def test_setup_writes_nothing(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], init_integration: MockConfigEntry) -> None:
+    """Test that setting up the integration only reads from the unit."""
+    for method in (
+        "set_property",
+        "set_mode",
+        "set_speed",
+        "set_away",
+        "set_boost",
+        "set_bypass",
+        "set_balance_mode",
+        "set_temperature_profile",
+        "set_comfocool_mode",
+        "clear_errors",
+    ):
+        mock_comfoq[method].assert_not_awaited()
+
+
+async def test_setup_with_adaptive_writes_nothing(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], mock_config_entry: MockConfigEntry) -> None:
+    """Test that enabling adaptive airflow does not write during setup."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        options={
+            CONF_ADAPTIVE_AIRFLOW: True,
+            CONF_ADAPTIVE_SLOT: "medium",
+            CONF_ADAPTIVE_ORIGINAL: 200,
+            CONF_ADAPTIVE_ORIGINAL_UNIT: 3,
+            CONF_ADAPTIVE_KEEP_MANUAL: True,
+        },
+    )
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    for method in ("set_property", "set_mode", "set_speed"):
+        mock_comfoq[method].assert_not_awaited()
+
+
+async def test_options_restore_conflict_is_refused(
+    hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a baseline that no longer fits the current limits is not written."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        options={
+            CONF_ADAPTIVE_AIRFLOW: True,
+            CONF_ADAPTIVE_SLOT: "medium",
+            CONF_ADAPTIVE_ORIGINAL: 200,
+            CONF_ADAPTIVE_ORIGINAL_UNIT: 3,
+            CONF_ADAPTIVE_KEEP_MANUAL: True,
+        },
+    )
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    def constraints(bridge, prop, node_id=None):
+        if prop == PROPERTY_FLOW_AWAY:
+            return PropertyConstraints(90, 90, 250, 5)
+        if prop == PROPERTY_FLOW_LOW:
+            return PropertyConstraints(250, 90, 300, 5)
+        if prop == PROPERTY_FLOW_MEDIUM:
+            return PropertyConstraints(300, 90, 480, 5)
+        if prop == PROPERTY_FLOW_HIGH:
+            return PropertyConstraints(320, 200, 500, 5)
+        raise AssertionError("unexpected property")
+
+    mock_comfoq["get_property_constraints"].side_effect = constraints
+
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_MODEL_OVERRIDE: "",
+            CONF_ADAPTIVE_AIRFLOW: False,
+            CONF_ADAPTIVE_SLOT: "medium",
+            CONF_ADAPTIVE_KEEP_MANUAL: True,
+        },
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "restore_conflict"}
+    mock_comfoq["set_property"].assert_not_awaited()
+
+
+async def test_options_unit_change_is_refused(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], mock_config_entry: MockConfigEntry) -> None:
+    """Test that a baseline saved in another airflow unit is not restored."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        options={
+            CONF_ADAPTIVE_AIRFLOW: True,
+            CONF_ADAPTIVE_SLOT: "medium",
+            CONF_ADAPTIVE_ORIGINAL: 200,
+            CONF_ADAPTIVE_ORIGINAL_UNIT: 3,
+            CONF_ADAPTIVE_KEEP_MANUAL: True,
+        },
+    )
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    async def get_property(bridge, prop, node_id=None):
+        if prop == PROPERTY_AIRFLOW_UNIT:
+            return 2
+        raise AssertionError("unexpected property")
+
+    mock_comfoq["get_property"].side_effect = get_property
+
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_MODEL_OVERRIDE: "",
+            CONF_ADAPTIVE_AIRFLOW: False,
+            CONF_ADAPTIVE_SLOT: "medium",
+            CONF_ADAPTIVE_KEEP_MANUAL: True,
+        },
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "unit_changed"}
+    mock_comfoq["set_property"].assert_not_awaited()
+
+
+async def test_adaptive_partial_failure_is_reported(
+    hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a failed activation after a successful write is reported as a partial change."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        options={
+            CONF_ADAPTIVE_AIRFLOW: True,
+            CONF_ADAPTIVE_SLOT: "medium",
+            CONF_ADAPTIVE_ORIGINAL: 200,
+            CONF_ADAPTIVE_ORIGINAL_UNIT: 3,
+            CONF_ADAPTIVE_KEEP_MANUAL: True,
+        },
+    )
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    mock_comfoq["set_speed"].side_effect = AioComfoConnectTimeout("No answer")
+    entity = hass.data["entity_components"]["number"].get_entity("number.comfoairq_adaptive_airflow")
+
+    with pytest.raises(HomeAssistantError) as failure:
+        await entity.async_set_native_value(150)
+
+    assert failure.value.translation_key == "adaptive_partial_failed"
+    mock_comfoq["set_property"].assert_awaited_once()
+
+
+async def test_options_external_change_is_refused(hass: HomeAssistant, mock_comfoq: dict[str, MagicMock], mock_config_entry: MockConfigEntry) -> None:
+    """Test that a slot changed outside Home Assistant is not overwritten on restore."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        options={
+            CONF_ADAPTIVE_AIRFLOW: True,
+            CONF_ADAPTIVE_SLOT: "medium",
+            CONF_ADAPTIVE_ORIGINAL: 200,
+            CONF_ADAPTIVE_ORIGINAL_UNIT: 3,
+            CONF_ADAPTIVE_LAST: 150,
+            CONF_ADAPTIVE_KEEP_MANUAL: True,
+        },
+    )
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    def constraints(bridge, prop, node_id=None):
+        if prop == PROPERTY_FLOW_AWAY:
+            return PropertyConstraints(90, 90, 125, 5)
+        if prop == PROPERTY_FLOW_LOW:
+            return PropertyConstraints(125, 90, 200, 5)
+        if prop == PROPERTY_FLOW_MEDIUM:
+            return PropertyConstraints(180, 90, 480, 5)
+        if prop == PROPERTY_FLOW_HIGH:
+            return PropertyConstraints(300, 200, 480, 5)
+        raise AssertionError("unexpected property")
+
+    mock_comfoq["get_property_constraints"].side_effect = constraints
+
+    result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_MODEL_OVERRIDE: "",
+            CONF_ADAPTIVE_AIRFLOW: False,
+            CONF_ADAPTIVE_SLOT: "medium",
+            CONF_ADAPTIVE_KEEP_MANUAL: True,
+        },
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "external_change"}
+    mock_comfoq["set_property"].assert_not_awaited()
